@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Données (non redistribuées : on versionne seulement les listes de partition)
+data/raw/
+data/interim/
+data/processed/
+!data/splits/
+
+# Artefacts d'entraînement
+models/checkpoints/
+outputs/
+mlruns/
+runs/
+*.pt
+*.pth
+
+# Divers
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+context/

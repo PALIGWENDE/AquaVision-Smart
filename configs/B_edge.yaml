@@ -1,0 +1,8 @@
+# (B) A + perte de constance des contours
+experiment: B_edge
+seed: 0
+loss:
+  lambda_cycle: 10.0
+  lambda_identity: 0.5
+  lambda_edge: 1.0
+  lambda_color: 0.0

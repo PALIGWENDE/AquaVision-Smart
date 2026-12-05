@@ -1,0 +1,8 @@
+# (A) Référence : CycleGAN standard, 128 px
+experiment: A_baseline
+seed: 0
+loss:
+  lambda_cycle: 10.0
+  lambda_identity: 0.5
+  lambda_edge: 0.0
+  lambda_color: 0.0
