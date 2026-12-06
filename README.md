@@ -65,6 +65,20 @@ pytest --cov=src/aquavision
 ruff check src tests scripts
 ```
 
+## Service d'inférence (API + Docker)
+
+```bash
+# Local
+uvicorn aquavision.api.app:app --port 8000        # doc interactive : http://localhost:8000/docs
+curl -F "file=@image.jpg" "http://localhost:8000/restore?method=C" -o restauree.png
+
+# Conteneur (CPU), poids montés en lecture seule
+docker compose up --build                          # API :8000, MLflow :5000
+```
+
+Endpoints : `GET /health`, `GET /methods`, `POST /restore?method=original|grayworld_clahe|A|B|C`
+(l'en-tête `X-Inference-Ms` donne le temps d'inférence).
+
 ## Règles du protocole respectées dans le code
 
 - Partitions UIEB figées par image (test 150 / val 90 / train 650) avec graine fixe.

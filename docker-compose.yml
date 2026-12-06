@@ -1,0 +1,21 @@
+# API d'inférence + interface MLflow (suivi des expériences)
+#   docker compose up --build
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./outputs:/models:ro
+    environment:
+      AQUAVISION_WORK_SIZE: "128"
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.17.2
+    command: mlflow ui --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////mlflow/mlflow.db
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlflow.db:/mlflow/mlflow.db:ro
+      - ./mlruns:/mlruns:ro

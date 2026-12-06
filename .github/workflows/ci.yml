@@ -20,7 +20,7 @@ jobs:
       - name: Installer les dépendances (CPU)
         run: |
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev]"
+          pip install -e ".[dev,api]"
       - name: Lint (PEP 8 / ruff)
         run: ruff check src tests scripts
       - name: Tests unitaires + couverture
