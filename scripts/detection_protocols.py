@@ -40,7 +40,9 @@ def weights_path(train_domain: str, seed: int) -> Path:
     return RUNS / f"{train_domain}_s{seed}" / "weights" / "best.pt"
 
 
-def train(domain: str, seed: int, epochs: int, imgsz: int, batch: int, base: str) -> None:
+def train(
+    domain: str, seed: int, epochs: int, imgsz: int, batch: int, base: str, workers: int
+) -> None:
     from ultralytics import YOLO
 
     if weights_path(domain, seed).exists():
@@ -50,7 +52,7 @@ def train(domain: str, seed: int, epochs: int, imgsz: int, batch: int, base: str
     model.train(
         data=str(DATA / f"trashcan_{domain}" / "data.yaml"), epochs=epochs, imgsz=imgsz,
         batch=batch, seed=seed, deterministic=True, project=str(RUNS.resolve()),
-        name=f"{domain}_s{seed}", exist_ok=True, workers=4, amp=True, plots=False,
+        name=f"{domain}_s{seed}", exist_ok=True, workers=workers, amp=True, plots=False,
         verbose=False,
     )
 
@@ -161,12 +163,13 @@ def main() -> None:
     p.add_argument("--batch", type=int, default=32)
     p.add_argument("--base", default="yolov8n.pt")
     p.add_argument("--n-boot", type=int, default=1000)
+    p.add_argument("--workers", type=int, default=2, help="2 suffit et ménage la RAM (16 Go)")
     args = p.parse_args()
     keep_awake()
     if args.stage == "train":
         for seed in args.seeds:  # graine par graine : résultats partiels exploitables plus tôt
             for m in args.methods:
-                train(m, seed, args.epochs, args.imgsz, args.batch, args.base)
+                train(m, seed, args.epochs, args.imgsz, args.batch, args.base, args.workers)
     else:
         evaluate(args.seeds, args.imgsz, args.n_boot)
 
