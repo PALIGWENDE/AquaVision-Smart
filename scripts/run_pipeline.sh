@@ -13,7 +13,7 @@ fi
 echo "[1/3] préparation TrashCan restauré (A, B, C)"
 $PY scripts/prepare_trashcan.py --methods A B C > outputs/prepare_trashcan_ABC.log 2>&1 || { echo "ECHEC préparation"; exit 1; }
 echo "[2/3] entraînement des détecteurs YOLO"
-$PY scripts/detection_protocols.py --stage train --workers 1 > outputs/yolo_train.log 2>&1 || { echo "ECHEC yolo"; exit 1; }
+$PY scripts/detection_protocols.py --stage train --workers 2 > outputs/yolo_train.log 2>&1 || { echo "ECHEC yolo"; exit 1; }
 echo "[3/3] évaluation des protocoles (i) et (ii)"
 $PY scripts/detection_protocols.py --stage evaluate > outputs/yolo_eval.log 2>&1 || { echo "ECHEC évaluation"; exit 1; }
 echo "TERMINE"
