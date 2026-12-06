@@ -8,12 +8,23 @@ Relancer la même commande après une coupure reprend au dernier checkpoint.
 from __future__ import annotations
 
 import argparse
+import sys
 
 from aquavision.config import load_config
 from aquavision.training.trainer import CycleGANTrainer
 
 
+def keep_awake() -> None:
+    """Sous Windows, empêche la mise en veille tant que ce processus tourne (rien de persistant)."""
+    if sys.platform == "win32":
+        import ctypes
+
+        es_continuous, es_system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(es_continuous | es_system_required)
+
+
 def main() -> None:
+    keep_awake()
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", required=True)
     p.add_argument("--epochs", type=int, help="surcharge (tests rapides)")

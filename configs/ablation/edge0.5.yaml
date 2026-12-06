@@ -1,0 +1,8 @@
+# Ablation : poids contours réduit (B avec lambda_edge=0.5) (sélection sur la validation uniquement)
+experiment: abl_edge0.5
+seed: 0
+loss:
+  lambda_cycle: 10.0
+  lambda_identity: 0.5
+  lambda_edge: 0.5
+  lambda_color: 0.0

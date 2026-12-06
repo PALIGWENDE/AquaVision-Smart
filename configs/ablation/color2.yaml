@@ -1,0 +1,8 @@
+# Ablation : couleur forte (C avec lambda_color=2) (sélection sur la validation uniquement)
+experiment: abl_color2
+seed: 0
+loss:
+  lambda_cycle: 10.0
+  lambda_identity: 0.5
+  lambda_edge: 1.0
+  lambda_color: 2.0

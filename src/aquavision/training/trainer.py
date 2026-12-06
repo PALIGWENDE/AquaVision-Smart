@@ -273,6 +273,7 @@ class CycleGANTrainer:
 
         tracker = _Tracker(cfg)
         last_ckpt = time.time()
+        epoch_times: list[float] = []
         step = self.start_epoch * len(train_loader)
         try:
             for epoch in range(self.start_epoch, t["epochs"]):
@@ -292,6 +293,7 @@ class CycleGANTrainer:
                 self.sched_G.step()
                 self.sched_D.step()
                 self.gpu_seconds += time.time() - t0
+                epoch_times.append(time.time() - t0)
 
                 means = {k: v / len(train_loader) for k, v in totals.items()}
                 means["lr"] = self.opt_G.param_groups[0]["lr"]
@@ -308,9 +310,16 @@ class CycleGANTrainer:
 
             final = self.out_dir / "final.pt"
             self.save_checkpoint(t["epochs"] - 1, final)
+            # La durée médiane d'une époque × nombre d'époques n'est pas faussée
+            # par une mise en veille ou un passage sur batterie ponctuel.
+            median_epoch = float(np.median(epoch_times)) if epoch_times else float("nan")
             (self.out_dir / "gpu_time.json").write_text(
-                json.dumps({"gpu_hours": self.gpu_seconds / 3600,
-                            "device": torch.cuda.get_device_name() if pin else "cpu"}),
+                json.dumps({
+                    "gpu_hours_wallclock": self.gpu_seconds / 3600,
+                    "median_epoch_seconds": median_epoch,
+                    "gpu_hours_estimated": median_epoch * t["epochs"] / 3600,
+                    "device": torch.cuda.get_device_name() if pin else "cpu",
+                }),
                 encoding="utf-8",
             )
             tracker.artifact(self.out_dir / "gpu_time.json")
