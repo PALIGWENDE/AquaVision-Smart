@@ -30,11 +30,14 @@ def main() -> None:
     p.add_argument("--epochs", type=int, help="surcharge (tests rapides)")
     p.add_argument("--no-resume", action="store_true")
     p.add_argument("--device")
+    p.add_argument("--num-workers", type=int, help="workers du DataLoader (RAM limitée : 2)")
     args = p.parse_args()
 
     overrides: dict = {}
     if args.epochs:
         overrides["train"] = {"epochs": args.epochs, "epochs_decay": max(1, args.epochs // 2)}
+    if args.num_workers is not None:
+        overrides["data"] = {"num_workers": args.num_workers}
     cfg = load_config(args.config, overrides)
     final = CycleGANTrainer(cfg, device=args.device).fit(resume=not args.no_resume)
     print(f"Modèle final : {final}")
