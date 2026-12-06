@@ -58,18 +58,17 @@ class UnpairedDataset(Dataset):
         self.paths_a = [Path(dir_a) / f for f in files_a]
         self.paths_b = [Path(dir_b) / f for f in files_b]
         self.size = size
-        # Module `random` global : PyTorch le ré-ensemence dans chaque worker du DataLoader,
-        # ce qui évite des augmentations identiques entre workers.
-        self.rng = random
+        # On utilise le module `random` global (non stocké : sous Windows le dataset est
+        # sérialisé vers les workers). PyTorch le ré-ensemence dans chaque worker.
 
     def __len__(self) -> int:
         return max(len(self.paths_a), len(self.paths_b))
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor]:
         path_a = self.paths_a[idx % len(self.paths_a)]
-        path_b = self.paths_b[self.rng.randrange(len(self.paths_b))]
-        img_a = train_transform(load_rgb(path_a), self.size, self.rng)
-        img_b = train_transform(load_rgb(path_b), self.size, self.rng)
+        path_b = self.paths_b[random.randrange(len(self.paths_b))]
+        img_a = train_transform(load_rgb(path_a), self.size)
+        img_b = train_transform(load_rgb(path_b), self.size)
         return {"A": pil_to_tensor(img_a), "B": pil_to_tensor(img_b)}
 
 

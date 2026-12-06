@@ -58,7 +58,7 @@ python scripts/train_cyclegan.py --config configs/C_edge_color.yaml
 python scripts/evaluate_restoration.py --checkpoints outputs/*/final.pt --save-images
 
 # Suivi des expériences
-mlflow ui --backend-store-uri mlruns
+mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 # Tests et qualité
 pytest --cov=src/aquavision

@@ -48,14 +48,22 @@ class _Tracker:
                 self.mlflow = mlflow
             except ImportError:
                 print("[info] MLflow non installé : suivi désactivé.")
+            except Exception as exc:  # le suivi ne doit jamais interrompre l'entraînement
+                print(f"[avertissement] MLflow indisponible ({exc}) : suivi désactivé.")
 
     def log(self, metrics: dict[str, float], step: int) -> None:
         if self.mlflow:
-            self.mlflow.log_metrics(metrics, step=step)
+            try:
+                self.mlflow.log_metrics(metrics, step=step)
+            except Exception as exc:
+                print(f"[avertissement] échec du log MLflow : {exc}")
 
     def artifact(self, path: Path) -> None:
         if self.mlflow:
-            self.mlflow.log_artifact(str(path))
+            try:
+                self.mlflow.log_artifact(str(path))
+            except Exception as exc:
+                print(f"[avertissement] échec de l'artefact MLflow : {exc}")
 
     def close(self) -> None:
         if self.mlflow:

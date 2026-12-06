@@ -19,6 +19,8 @@ data/processed/
 models/checkpoints/
 outputs/
 mlruns/
+mlartifacts/
+mlflow.db
 runs/
 *.pt
 *.pth
@@ -28,3 +30,6 @@ runs/
 .DS_Store
 .vscode/
 context/
+
+# Images dérivées d UIEB : redistribution interdite
+reports/restoration/images/

@@ -37,7 +37,7 @@ DEFAULTS: dict[str, Any] = {
         "lambda_edge": 0.0,  # (B) constance des contours
         "lambda_color": 0.0,  # (C) régularisation colorimétrique faible
     },
-    "mlflow": {"enabled": True, "tracking_uri": "mlruns"},
+    "mlflow": {"enabled": True, "tracking_uri": "sqlite:///mlflow.db"},
 }
 
 
