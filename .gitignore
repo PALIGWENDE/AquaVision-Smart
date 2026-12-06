@@ -33,3 +33,5 @@ context/
 
 # Images dérivées d UIEB : redistribution interdite
 reports/restoration/images/
+yolov8n.pt
+*.cache

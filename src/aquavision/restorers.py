@@ -63,10 +63,15 @@ class GrayWorldClaheRestorer(Restorer):
 class CycleGANRestorer(Restorer):
     """Applique le générateur G_AB (dégradé -> restauré) d'un checkpoint."""
 
-    def __init__(self, checkpoint: Path, device: str | None = None, name: str = "cyclegan") -> None:
+    def __init__(
+        self, checkpoint: Path, device: str | None = None, name: str = "cyclegan",
+        work_size: int | None = None,
+    ) -> None:
+        """work_size : si défini, mode « transfert basse résolution » (voir restore)."""
         from aquavision.models import ResnetGenerator
 
         self.name = name
+        self.work_size = work_size
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         state = torch.load(checkpoint, map_location=self.device, weights_only=False)
         cfg = state["config"]["model"]
@@ -74,8 +79,22 @@ class CycleGANRestorer(Restorer):
         self.generator.load_state_dict(state["G_AB"])
         self.generator.eval()
 
-    @torch.no_grad()
     def restore(self, image: np.ndarray) -> np.ndarray:
+        if self.work_size is None:
+            return self._apply(image)
+        # Transfert basse résolution : le générateur voit la scène à l'échelle de l'entraînement
+        # (côté court = work_size), puis la correction (sortie - entrée, basse fréquence) est
+        # suréchantillonnée et ajoutée à l'image pleine résolution, dont les détails sont gardés.
+        h, w = image.shape[:2]
+        scale = self.work_size / min(h, w)
+        size = (round(w * scale), round(h * scale))
+        small = cv2.resize(image, size, interpolation=cv2.INTER_AREA)
+        delta = self._apply(small).astype(np.float32) - small.astype(np.float32)
+        delta = cv2.resize(delta, (w, h), interpolation=cv2.INTER_CUBIC)
+        return np.clip(image.astype(np.float32) + delta, 0, 255).astype(np.uint8)
+
+    @torch.no_grad()
+    def _apply(self, image: np.ndarray) -> np.ndarray:
         h, w = image.shape[:2]
         # Le générateur réduit la taille par 4 : on complète par réflexion jusqu'à un multiple de 4.
         ph, pw = (-h) % 4, (-w) % 4
