@@ -471,11 +471,23 @@ contribution utile ; la régularisation de couleur est superflue.
 \section*{Contributions des membres}
 \addcontentsline{toc}{section}{Contributions des membres}
 \begin{itemize}[leftmargin=1.2em]
-  \item Mouaad \textsc{Amalik} : \emph{à compléter}.
-  \item Steven Hassane \textsc{Kabre} : \emph{à compléter}.
-  \item Soufiane \textsc{Saddoun} : \emph{à compléter}.
-  \item Hamza \textsc{Atmani} : \emph{à compléter}.
+  \item \textbf{Mouaad \textsc{Amalik} --- données et protocole} : acquisition d'UIEB et de TrashCan,
+        partitions figées et versionnées, tirage des domaines A et B sur des scènes disjointes,
+        re-partition de TrashCan par vidéo, contrôle automatique des fuites, fiche de données.
+  \item \textbf{Steven Hassane \textsc{Kabre} --- modèle génératif} : implémentation du CycleGAN
+        (générateurs ResNet, discriminateurs PatchGAN), pertes de contours (B) et de couleur (C),
+        boucle d'entraînement (précision mixte, checkpoints, reprise), entraînement des modèles A, B,
+        C et de l'ablation.
+  \item \textbf{Soufiane \textsc{Saddoun} --- évaluation et utilité applicative} : métriques PSNR,
+        SSIM, UIQM, UCIQE et intervalles bootstrap, méthode classique gray world + CLAHE,
+        restauration de TrashCan, protocoles de détection (i) et (ii) avec YOLOv8 sur 3 graines,
+        contrôle de mémorisation.
+  \item \textbf{Hamza \textsc{Atmani} --- industrialisation et rapport} : structure du dépôt, tests
+        \texttt{pytest}, intégration continue GitHub Actions et SonarCloud, suivi MLflow, API FastAPI,
+        image Docker, coordination de la rédaction de l'article.
 \end{itemize}
+\noindent L'analyse des résultats, la discussion et la relecture de l'article ont été menées par
+l'ensemble du groupe.
 \noindent Code de départ : \url{https://github.com/junyanz/pytorch-CycleGAN-and-pix2pix} (autorisé
 par la fiche). Le squelette du dépôt, des modules et des tests a été rédigé avec l'assistant IA
 Claude Code (Anthropic), puis relu et validé par le groupe (déclaration également dans le README).
