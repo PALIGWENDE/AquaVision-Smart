@@ -1,8 +1,45 @@
-% Généré par scripts/detection_protocols.py --stage evaluate (à remplacer par les valeurs du test)
-\begin{encadre}{Résultats de détection en cours d'évaluation}
-Les 15 détecteurs (5 domaines $\times$ 3 graines) sont entraînés ; l'évaluation sur le test
-TrashCan (mAP@50, mAP@50-95, rappel, moyenne $\pm$ écart-type sur 3 graines, IC~95~\% bootstrap) est
-en cours. Sur la \emph{validation} (protocole~ii, mAP@50, graines 0/1/2), le détecteur entraîné sur
-les images originales (0,233 / 0,220 / 0,223) devance gray world + CLAHE (0,196 / 0,202 / 0,180) et les
-CycleGAN A (0,161 / 0,166 / 0,163), B (0,158 / 0,151 / 0,176) et C (0,144 / 0,174 / 0,165).
-\end{encadre}
+% Résultats de scripts/detection_protocols.py --stage evaluate (reports/detection/summary.csv)
+Le détecteur est évalué sur les 1\,135 images du test TrashCan. Nous rapportons la moyenne
+$\pm$ écart-type sur 3 graines, et entre crochets l'IC~95~\% bootstrap par image (moyenne des
+graines). « Déchets » restreint le calcul aux 14 classes \texttt{trash\_*}.
+
+\begin{table}[H]
+\centering
+\caption{Détection sur le test TrashCan (YOLOv8n, 3 graines).}
+\label{tab:detection}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llccc}
+\toprule
+ & Test sur & mAP@50 (toutes classes) & Rappel & mAP@50 (déchets) \\
+\midrule
+\multirow{5}{*}{\shortstack[l]{(i) détecteur\\entraîné sur\\originales, gelé}}
+ & \best{Originales} & \best{0,161} $\pm$ 0,032 {\scriptsize [0,147 ; 0,179]} & \best{0,171} & \best{0,076} \\
+ & Gray world + CLAHE & 0,105 $\pm$ 0,008 {\scriptsize [0,093 ; 0,122]} & 0,103 & 0,022 \\
+ & A & 0,083 $\pm$ 0,025 {\scriptsize [0,071 ; 0,100]} & 0,075 & 0,023 \\
+ & B & 0,118 $\pm$ 0,036 {\scriptsize [0,104 ; 0,137]} & 0,096 & 0,045 \\
+ & C & 0,121 $\pm$ 0,026 {\scriptsize [0,106 ; 0,140]} & 0,091 & 0,048 \\
+\midrule
+\multirow{4}{*}{\shortstack[l]{(ii) détecteur\\réentraîné sur\\le même domaine}}
+ & Gray world + CLAHE & \best{0,176} $\pm$ 0,010 {\scriptsize [0,162 ; 0,194]} & \best{0,188} & \best{0,098} \\
+ & A & 0,125 $\pm$ 0,019 {\scriptsize [0,109 ; 0,146]} & 0,124 & 0,048 \\
+ & B & 0,119 $\pm$ 0,009 {\scriptsize [0,104 ; 0,141]} & 0,126 & 0,049 \\
+ & C & 0,147 $\pm$ 0,041 {\scriptsize [0,133 ; 0,167]} & 0,153 & 0,072 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Protocole (i) : décalage de domaine}
+Toute restauration fait \emph{chuter} le détecteur gelé : la mAP@50 passe de 0,161 à 0,083--0,121,
+avec des intervalles disjoints de celui des originales. Le détecteur a appris des objets sous
+l'apparence bleu-vert d'origine ; changer les couleurs le désoriente. B et C dégradent nettement
+moins que A (0,118 et 0,121 contre 0,083, intervalles disjoints) : la perte de contours préserve
+mieux la forme des objets, ce qui confirme sur une tâche applicative le gain de SSIM mesuré sur UIEB.
+
+\paragraph{Protocole (ii) : intérêt réel de la restauration}
+Quand le détecteur est réentraîné sur les images restaurées, aucun CycleGAN ne dépasse les
+originales (0,161) : A et B restent en dessous (0,125 et 0,119), C s'en approche (0,147, intervalles
+qui se recouvrent). La méthode classique obtient la meilleure valeur (0,176), mais son intervalle
+[0,162 ; 0,194] recouvre celui des originales [0,147 ; 0,179] : conformément au protocole, nous ne
+concluons pas à un gain. Les scores absolus restent faibles (mAP@50 $\approx$ 0,16) : TrashCan est
+difficile (22 classes déséquilibrées, petits objets) et YOLOv8n à 480~px est un détecteur léger.

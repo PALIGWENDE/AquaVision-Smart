@@ -1,2 +1,45 @@
-% Généré par scripts/memorization_check.py
-\noindent\emph{Résultats du contrôle de mémorisation : en cours de calcul.}
+% Résultats de scripts/memorization_check.py (reports/memorization/summary.csv)
+\begin{table}[H]
+\centering
+\caption{Plus proche voisin dans \texttt{train\_B} (cosinus, caractéristiques AlexNet) des 150 images
+du test. Seuil de quasi-doublon fixé sur la validation : 0,898.}
+\label{tab:memo}
+\small
+\begin{tabular}{lccc}
+\toprule
+Requête (test) & Similarité moyenne & Similarité max. & Taux de quasi-doublons \\
+\midrule
+Références du test (témoin) & 0,793 & 1,000 & 2,7~\% \\
+Images brutes & 0,793 & 0,951 & 2,0~\% \\
+Gray world + CLAHE & 0,780 & 0,925 & 0,7~\% \\
+A & 0,799 & 0,942 & 1,3~\% \\
+B & 0,801 & 0,939 & 1,3~\% \\
+C & 0,799 & 0,943 & 0,7~\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Pas de mémorisation}
+Les sorties des CycleGAN ne sont pas plus proches des images d'entraînement que ne le sont les
+références du test elles-mêmes (taux de quasi-doublons de 0,7 à 1,3~\% contre 2,7~\% pour le témoin,
+similarité maximale 0,94 contre 1,00). Le générateur produit des images nouvelles, il ne recopie pas
+\texttt{train\_B}. La figure~\ref{fig:nn} montre les sorties de B les plus proches de l'entraînement :
+les voisins sont des scènes du même type (récif, eau bleue), pas des copies.
+
+\paragraph{Doublons dans UIEB}
+Le témoin atteint une similarité de 1,000 : en comparant les pixels décodés, nous avons trouvé
+\textbf{7 paires d'images identiques} sous des noms différents dans UIEB (par ex.
+\texttt{701\_img\_} et \texttt{786\_img\_}). Notre partition par nom de fichier en a placé une à
+cheval sur le test et \texttt{train\_B}, une sur la validation et \texttt{train\_A}, et une sur
+\texttt{train\_A} et \texttt{train\_B}. L'effet est négligeable : retirer l'image du test concernée
+change le PSNR moyen de moins de 0,05~dB, et le modèle B obtient sur cette image 17,1~dB, sous sa
+moyenne. C'est néanmoins une fuite, que nous déclarons ; la partition devrait dédupliquer sur le
+contenu des pixels, et non sur les noms.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/nn_grid_B_top.jpg}
+\caption{Contrôle de mémorisation (modèle B). En haut : les 8 sorties du test les plus proches de
+l'entraînement ; en bas : leur plus proche voisin dans \texttt{train\_B}, avec la similarité cosinus.}
+\label{fig:nn}
+\end{figure}

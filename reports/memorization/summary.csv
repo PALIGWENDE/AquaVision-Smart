@@ -1,0 +1,7 @@
+requete,sim_moy_trainB,sim_max_trainB,taux_quasi_doublons_trainB,sim_moy_trainA,taux_quasi_doublons_trainA
+test_reference (témoin),0.7929,1.0,0.0267,0.7705,0.0
+original,0.7929,0.9514,0.02,0.8171,0.0733
+grayworld_clahe,0.7802,0.9253,0.0067,0.7573,0.0
+A_baseline,0.7985,0.9418,0.0133,0.7808,0.0
+B_edge,0.8014,0.9388,0.0133,0.7819,0.0
+C_edge_color,0.7993,0.9425,0.0067,0.7814,0.0

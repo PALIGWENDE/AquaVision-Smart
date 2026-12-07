@@ -102,8 +102,10 @@ la perte de structure du modèle A (SSIM 0,787 contre 0,745, intervalles disjoin
 validation montre que le SSIM croît avec le poids des contours, alors que la régularisation de couleur
 n'a pas d'effet mesurable. Nous mesurons ensuite l'utilité pour la détection de déchets sur
 TrashCan avec YOLOv8n (3~graines, deux protocoles). La restauration \emph{n'améliore pas} la
-détection : le décalage de domaine entre UIEB (eaux côtières claires) et TrashCan (grands fonds,
-éclairage artificiel) l'emporte. Ce résultat négatif est analysé.
+détection : pour un détecteur gelé, la mAP@50 chute de 0,161 à 0,083 (A) et 0,118 (B) ; réentraîné
+sur les images restaurées, aucun CycleGAN ne dépasse les originales. Le décalage de domaine entre
+UIEB (eaux côtières claires) et TrashCan (grands fonds, éclairage artificiel) l'emporte. La perte de
+contours limite néanmoins la dégradation (B et C font mieux que A). Ce résultat négatif est analysé.
 \end{abstract}
 
 \noindent\textbf{Mots-clés} : CycleGAN, traduction non appariée, restauration sous-marine, UIEB,
@@ -119,8 +121,10 @@ TrashCan, détection d'objets, décalage de domaine, MLOps.
         meilleurs que l'image brute (17,6~dB) et que gray world + CLAHE (15,9~dB).
   \item \textbf{Ablation} : la perte de contours est la composante utile (SSIM 0,768 $\rightarrow$ 0,808
         quand $\lambda_{edge}$ passe de 0,5 à 2) ; la perte de couleur ne change rien.
-  \item \textbf{Détection (TrashCan)} : la restauration ne fait pas mieux que les images originales,
-        ni avec un détecteur gelé (protocole i), ni avec un détecteur réentraîné (protocole ii).
+  \item \textbf{Détection (TrashCan)} : la restauration ne fait pas mieux que les images originales.
+        Détecteur gelé (protocole i) : mAP@50 0,161 $\rightarrow$ 0,083 (A), 0,118 (B), 0,121 (C).
+        Détecteur réentraîné (protocole ii) : 0,125 (A), 0,119 (B), 0,147 (C), gain non
+        significatif pour gray world + CLAHE (0,176, intervalles recouvrants).
   \item \textbf{Rigueur} : partitions figées et versionnées, domaines A/B disjoints, TrashCan
         re-partitionné par vidéo (le découpage officiel fuit), seuil de détection choisi sur la
         validation, IC~95~\% par bootstrap, 44 tests, intégration continue, API et Docker.
@@ -451,6 +455,8 @@ montre que les métriques de qualité d'image ne suffisent pas à juger l'utilit
 \begin{itemize}[leftmargin=1.2em]
   \item Une seule graine par générateur (budget de calcul) : la variance due au générateur n'est pas
         mesurée.
+  \item UIEB contient 7 paires d'images identiques sous des noms différents ; notre partition par
+        nom en laisse une à cheval sur le test et l'entraînement (impact < 0,05~dB, section~7).
   \item Résolution de 128~px, imposée par la fiche ; un entraînement multi-échelle réduirait les
         artefacts en pleine résolution.
   \item Les références UIEB ne sont pas une vérité terrain : PSNR et SSIM mesurent la proximité

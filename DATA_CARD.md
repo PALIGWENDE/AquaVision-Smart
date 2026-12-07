@@ -54,3 +54,7 @@ dépôt, seuls les scripts qui les régénèrent le sont.
 - Incrustations de texte (horodatage, télémétrie) sur les images TrashCan.
 - Classes TrashCan très déséquilibrées (ex. `rov` 2 633 annotations, `trash_cup` 47).
 - Une seule graine pour les générateurs (budget de calcul) : limite déclarée.
+- **Doublons dans UIEB** : 7 paires d'images identiques au pixel près sous des noms différents
+  (180/646, 550/558, 582/648, 684/815, 701/786, 708/829, 720/831). La partition étant faite par nom,
+  701 (test) duplique 786 (train_B), 708 (val) duplique 829 (train_A) et 180 (train_B) duplique
+  646 (train_A). Impact mesuré sur le test : < 0,05 dB de PSNR (voir `reports/memorization/`).
