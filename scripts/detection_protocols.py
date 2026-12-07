@@ -40,13 +40,29 @@ def weights_path(train_domain: str, seed: int) -> Path:
     return RUNS / f"{train_domain}_s{seed}" / "weights" / "best.pt"
 
 
+def completed_epochs(run_dir: Path) -> int:
+    """Nombre d'époques terminées d'après results.csv (0 si absent)."""
+    csv = run_dir / "results.csv"
+    if not csv.exists():
+        return 0
+    lines = [ln for ln in csv.read_text().splitlines()[1:] if ln.strip()]
+    return int(float(lines[-1].split(",")[0])) if lines else 0
+
+
 def train(
     domain: str, seed: int, epochs: int, imgsz: int, batch: int, base: str, workers: int
 ) -> None:
     from ultralytics import YOLO
 
-    if weights_path(domain, seed).exists():
+    run_dir = RUNS / f"{domain}_s{seed}"
+    if completed_epochs(run_dir) >= epochs and weights_path(domain, seed).exists():
         print(f"[skip] {domain} graine {seed} déjà entraîné")
+        return
+    last = run_dir / "weights" / "last.pt"
+    if last.exists():
+        # Entraînement interrompu (coupure, mise en veille) : reprise au dernier checkpoint
+        print(f"[reprise] {domain} graine {seed} depuis {last}")
+        YOLO(str(last)).train(resume=True, workers=workers)
         return
     model = YOLO(base)
     model.train(
