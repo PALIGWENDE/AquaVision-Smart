@@ -40,6 +40,10 @@
   .qr p { margin: 2px 0; } .qr .q { font-weight: 700; color: var(--bleu); margin-top: 10px; }
   dl.lexique dt { font-weight: 700; color: var(--bleu); margin-top: 6px; }
   dl.lexique dd { margin: 0 0 0 14px; }
+  pre { background:#f4f7f8; border:1px solid #d5e0e4; padding:7px 9px; font-size:8.4pt; line-height:1.35; white-space:pre-wrap; break-inside:avoid; margin:6px 0; }
+  pre i { color:#0b7a4b; font-style:normal; }
+  code { font-family: Consolas, monospace; font-size:9pt; background:#f1f4f5; padding:0 2px; }
+  table.carte { font-size:8.4pt; break-inside:auto; } table.carte tr { break-inside:avoid; } table.carte td { text-align:left; }
   .schema { display: block; margin: 10px auto; }
 </style>
 </head>
@@ -74,6 +78,7 @@
     <li>Pourquoi la détection baisse</li>
     <li>Le modèle recopie-t-il ses exemples ?</li>
     <li>La qualité du code</li>
+    <li>Le code, fichier par fichier (et questions de code)</li>
     <li>Ce qu'il faut retenir</li>
     <li>Questions possibles à l'oral</li>
     <li>Lexique</li>
@@ -515,7 +520,148 @@
 </section>
 
 <section>
-  <h2>16. Ce qu'il faut retenir</h2>
+  <h2>16. Le code, fichier par fichier</h2>
+  <p>Si le jury demande « où est fait ceci ? », voici la carte. Tout le code du projet est dans
+     <code>src/aquavision/</code> (la <span class="terme">bibliothèque</span> : les briques réutilisables)
+     et <code>scripts/</code> (les <span class="terme">programmes à lancer</span>, qui assemblent les briques).
+     Les réglages sont dans <code>configs/</code>, les tests dans <code>tests/</code>.</p>
+  <table class="carte">
+    <tr><th>Tâche du projet</th><th>Fichier</th><th>Ce qu'il contient</th></tr>
+    <tr><td>Découper UIEB (train_A, train_B, val, test)</td><td>src/aquavision/data/splits.py<br>scripts/make_splits.py</td><td><code>make_uieb_splits</code>, <code>check_no_leakage</code></td></tr>
+    <tr><td>Charger les images, augmentation</td><td>src/aquavision/data/datasets.py</td><td><code>UnpairedDataset</code>, <code>PairedEvalDataset</code>, <code>train_transform</code></td></tr>
+    <tr><td>Le générateur (ResNet)</td><td>src/aquavision/models/generator.py</td><td><code>ResnetGenerator</code>, <code>ResnetBlock</code>, <code>init_weights</code></td></tr>
+    <tr><td>Le discriminateur (PatchGAN)</td><td>src/aquavision/models/discriminator.py</td><td><code>PatchDiscriminator</code></td></tr>
+    <tr><td>Les pertes (LSGAN, contours, couleur)</td><td>src/aquavision/losses.py</td><td><code>LSGANLoss</code>, <code>sobel_magnitude</code>, <code>edge_consistency_loss</code>, <code>color_balance_loss</code></td></tr>
+    <tr><td>L'entraînement du CycleGAN</td><td>src/aquavision/training/trainer.py<br>scripts/train_cyclegan.py</td><td><code>CycleGANTrainer</code> : <code>train_step</code>, <code>fit</code>, sauvegarde/reprise, MLflow</td></tr>
+    <tr><td>Réserve de 50 images</td><td>src/aquavision/training/image_pool.py</td><td><code>ImagePool</code></td></tr>
+    <tr><td>Différences A / B / C</td><td>configs/A_baseline.yaml, B_edge.yaml, C_edge_color.yaml</td><td>seulement les poids <code>lambda_edge</code> et <code>lambda_color</code></td></tr>
+    <tr><td>Ablation</td><td>configs/ablation/*.yaml<br>scripts/run_ablation.sh</td><td>4 réglages de plus</td></tr>
+    <tr><td>Méthode classique et application des modèles</td><td>src/aquavision/restorers.py</td><td><code>Restorer</code>, <code>GrayWorldClaheRestorer</code>, <code>CycleGANRestorer</code></td></tr>
+    <tr><td>PSNR, SSIM, UIQM, UCIQE, bootstrap</td><td>src/aquavision/metrics.py</td><td><code>psnr</code>, <code>ssim</code>, <code>uiqm</code>, <code>uciqe</code>, <code>bootstrap_ci</code></td></tr>
+    <tr><td>Évaluer sur le test UIEB</td><td>scripts/evaluate_restoration.py</td><td>produit <code>reports/restoration/summary.csv</code></td></tr>
+    <tr><td>TrashCan : découpage par vidéo, format YOLO</td><td>src/aquavision/detection/trashcan.py<br>scripts/prepare_trashcan.py</td><td><code>split_by_video</code>, <code>check_video_disjoint</code>, <code>build_yolo_dataset</code></td></tr>
+    <tr><td>Entraîner / évaluer YOLO, protocoles (i) et (ii)</td><td>scripts/detection_protocols.py</td><td><code>train</code>, <code>predict</code>, <code>evaluate</code></td></tr>
+    <tr><td>mAP, rappel, seuil F1, bootstrap détection</td><td>src/aquavision/detection/metrics.py</td><td><code>box_iou</code>, <code>match</code>, <code>DetectionEvaluator</code></td></tr>
+    <tr><td>Contrôle de mémorisation</td><td>src/aquavision/memorization.py<br>scripts/memorization_check.py</td><td><code>alexnet_features</code>, <code>nearest_neighbours</code>, <code>duplicate_threshold</code></td></tr>
+    <tr><td>Temps d'inférence</td><td>scripts/benchmark_speed.py</td><td>secondes par image</td></tr>
+    <tr><td>API web</td><td>src/aquavision/api/app.py</td><td><code>GET /health</code>, <code>GET /methods</code>, <code>POST /restore</code></td></tr>
+    <tr><td>Lecture des réglages</td><td>src/aquavision/config.py</td><td><code>load_config</code> (valeurs par défaut + fichier YAML)</td></tr>
+    <tr><td>Tout enchaîner</td><td>scripts/run_pipeline.sh, run_all.sh</td><td>entraînement → évaluation → détection</td></tr>
+    <tr><td>Tableaux de résultats</td><td>scripts/make_results_md.py</td><td>RESULTATS.md, INTERVALLES.md</td></tr>
+    <tr><td>Industrialisation</td><td>Dockerfile, docker-compose.yml, .github/workflows/ci.yml, sonar-project.properties, pyproject.toml</td><td>image Docker, CI, Sonar, ruff/pytest</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>16 bis. Les morceaux de code clés, expliqués</h2>
+
+  <h3>a) Le découpage non apparié — data/splits.py</h3>
+<pre>shuffled = sorted(names)
+random.Random(seed).shuffle(shuffled)        <i># mélange reproductible (graine 42)</i>
+test  = shuffled[:150]                       <i># 150 images pour l'examen</i>
+val   = shuffled[150:240]                    <i># 90 pour la validation</i>
+train = shuffled[240:]                       <i># les 650 restantes</i>
+half  = len(train) // 2
+train_a = train[:half]                       <i># 1re moitié : on n'utilisera que la photo BRUTE</i>
+train_b = train[half:]                       <i># 2e moitié : on n'utilisera que la RÉFÉRENCE</i></pre>
+  <p>C'est ici qu'on garantit que le modèle ne voit jamais la même scène sous ses deux formes.
+     <code>check_no_leakage</code> vérifie qu'aucun nom n'apparaît dans deux parties.</p>
+
+  <h3>b) Une étape d'apprentissage — training/trainer.py, <code>train_step</code></h3>
+<pre>fake_B = G_AB(real_A)              <i># brute → restaurée</i>
+fake_A = G_BA(real_B)              <i># propre → « abîmée » (sens inverse)</i>
+rec_A  = G_BA(fake_B)              <i># aller-retour : doit redonner real_A</i>
+rec_B  = G_AB(fake_A)
+loss_adv = gan_loss(D_B(fake_B), True) + gan_loss(D_A(fake_A), True)  <i># tromper l'expert</i>
+loss_cyc = |rec_A - real_A| + |rec_B - real_B|                        <i># cohérence de cycle</i>
+loss_id  = |G_AB(real_B) - real_B| + ...    <i># une image déjà propre ne doit pas changer</i>
+loss_edge  = edge_consistency_loss(real_A, fake_B)   <i># modèles B et C seulement</i>
+loss_color = color_balance_loss(fake_B)              <i># modèle C seulement</i>
+loss_G = loss_adv + 10*loss_cyc + 5*loss_id + λ_edge*loss_edge + λ_color*loss_color</pre>
+  <p>Ensuite, dans la même fonction, on entraîne les discriminateurs : ils doivent répondre « vrai » sur
+     les vraies images et « faux » sur les images fabriquées (tirées de la <code>ImagePool</code>).
+     Les poids λ viennent du fichier YAML : <b>c'est la seule chose qui distingue A, B et C</b>.</p>
+
+  <h3>c) La perte de contours — losses.py</h3>
+<pre>def edge_consistency_loss(source, translated):
+    e_src = sobel_magnitude(source)       <i># carte des contours de l'image brute</i>
+    e_out = sobel_magnitude(translated)   <i># carte des contours de l'image restaurée</i>
+    e_src = e_src / e_src.mean()          <i># normalisation : on compare la FORME des contours,</i>
+    e_out = e_out / e_out.mean()          <i># pas leur intensité (le contraste peut augmenter)</i>
+    return l1_loss(e_out, e_src)          <i># écart moyen absolu</i></pre>
+  <p><code>sobel_magnitude</code> passe l'image en niveaux de gris puis applique deux petits filtres 3 × 3
+     (horizontal et vertical) par <span class="terme">convolution</span> <span class="def">(on fait glisser
+     le filtre sur l'image)</span>.</p>
+
+  <h3>d) La perte de couleur — losses.py</h3>
+<pre>means = x.mean(dim=(2, 3))                              <i># moyenne R, G, B de chaque image</i>
+return ((means - means.mean(dim=1)) ** 2).sum().mean()  <i># écart au gris moyen</i></pre>
+
+  <h3>e) Appliquer le modèle à TrashCan — restorers.py, <code>CycleGANRestorer.restore</code></h3>
+<pre>small = cv2.resize(image, côté court = 128)          <i># on réduit à la taille d'entraînement</i>
+delta = G_AB(small) - small                         <i># la correction de couleur seule</i>
+delta = cv2.resize(delta, taille d'origine, CUBIC)  <i># on agrandit la correction</i>
+return image + delta                                <i># on l'ajoute à l'image pleine résolution</i></pre>
+
+  <h3>f) Couper TrashCan par vidéo — detection/trashcan.py</h3>
+<pre>videos = sorted({video_id(i.file_name) for i in images})   <i># liste des vidéos</i>
+random.Random(42).shuffle(videos)
+test = 15 % des vidéos ; val = 10 % ; train = le reste      <i># on répartit des VIDÉOS, pas des images</i></pre>
+
+  <h3>g) Reprendre YOLO après une coupure — scripts/detection_protocols.py</h3>
+<pre>if completed_epochs(run_dir) >= epochs: passer      <i># déjà fini</i>
+if last.pt existe: YOLO(last.pt).train(resume=True)  <i># reprise après une mise en veille</i>
+sinon: YOLO("yolov8n.pt").train(data=..., seed=seed) <i># nouvel entraînement depuis COCO</i></pre>
+</section>
+
+<section class="qr">
+  <h2>16 ter. Questions de code possibles à l'oral</h2>
+  <p class="q">Où est la différence entre A, B et C dans le code ?</p>
+  <p>Uniquement dans <code>configs/*.yaml</code> : <code>lambda_edge</code> et <code>lambda_color</code>.
+     Le même <code>train_step</code> ajoute la perte de contours si <code>lambda_edge &gt; 0</code> et la perte de
+     couleur si <code>lambda_color &gt; 0</code>. Même code, même budget : la comparaison est équitable.</p>
+  <p class="q">Comment prouvez-vous qu'aucun poids préentraîné n'est utilisé pour le CycleGAN ?</p>
+  <p><code>init_weights</code> (models/generator.py) initialise tous les poids au hasard (loi normale,
+     écart-type 0,02). Aucun fichier de poids n'est chargé dans le <code>CycleGANTrainer</code>. Seul YOLO part
+     de COCO, ce que le sujet autorise pour le modèle applicatif.</p>
+  <p class="q">À quoi sert la classe <code>Restorer</code> ?</p>
+  <p>C'est une <span class="terme">classe abstraite</span> <span class="def">(un « contrat » : toute méthode doit
+     avoir une fonction <code>restore(image)</code>)</span>. L'original, la méthode classique et les CycleGAN la
+     respectent, donc l'évaluation, TrashCan et l'API utilisent le même code pour toutes les méthodes.</p>
+  <p class="q">Pourquoi le générateur a-t-il des « blocs résiduels » ?</p>
+  <p>Chaque bloc calcule <code>x + correction(x)</code> : il part de l'image et n'apprend que la
+     modification. C'est plus stable à entraîner et l'image garde sa structure par défaut.</p>
+  <p class="q">Pourquoi InstanceNorm et pas BatchNorm ?</p>
+  <p>On normalise chaque image séparément : avec des lots de 4, la moyenne sur le lot serait trop instable,
+     et en transfert de style la normalisation par image donne de meilleurs résultats.</p>
+  <p class="q">Que fait la <code>ImagePool</code> ?</p>
+  <p>Elle garde 50 anciennes images fabriquées ; une fois sur deux, le discriminateur reçoit une ancienne
+     image au lieu de la nouvelle. Il ne « suit » pas seulement le dernier état du générateur, ce qui évite les
+     oscillations.</p>
+  <p class="q">Comment est calculé l'intervalle de confiance ?</p>
+  <p><code>bootstrap_ci</code> (metrics.py) : 2 000 tirages avec remise des scores par image, puis les
+     percentiles 2,5 et 97,5. Pour la détection, <code>DetectionEvaluator.bootstrap</code> fait pareil en
+     tirant des images.</p>
+  <p class="q">Comment le seuil de confiance du détecteur est-il choisi ?</p>
+  <p><code>best_f1_conf</code> (detection/metrics.py) : sur la <b>validation</b>, on prend le seuil qui
+     maximise le F1 (équilibre entre précision et rappel), puis on l'applique tel quel au test.</p>
+  <p class="q">Que se passe-t-il si l'entraînement s'arrête ?</p>
+  <p><code>save_checkpoint</code> enregistre les poids, les optimiseurs et l'époque toutes les 30 minutes ;
+     <code>fit(resume=True)</code> repart de là. Pour YOLO, <code>train(resume=True)</code> depuis
+     <code>last.pt</code>.</p>
+  <p class="q">Comment testez-vous le code ?</p>
+  <p>44 tests dans <code>tests/</code>, par exemple : pas de fuite entre partitions
+     (<code>test_splits.py</code>), les sorties du générateur ont la bonne taille, et la perte de contours vaut 0
+     pour deux images identiques (<code>test_models_losses.py</code>). Il y a aussi un entraînement complet sur un
+     mini-jeu synthétique (<code>test_training.py</code>) et la réponse de l'API (<code>test_api.py</code>).
+     GitHub Actions les relance à chaque envoi.</p>
+  <p class="q">Comment lancer l'API ?</p>
+  <p><code>docker compose up</code>, puis envoyer une photo à <code>POST /restore?method=B</code> ; la réponse
+     est l'image restaurée, avec le temps de calcul dans un en-tête.</p>
+</section>
+
+<section>
+  <h2>17. Ce qu'il faut retenir</h2>
   <ol>
     <li>Un CycleGAN entraîné <b>sans paires et depuis zéro</b>, en ~1,3 h par modèle, corrige les couleurs
         sous-marines bien mieux que la méthode classique (+4 dB de PSNR).</li>
@@ -532,7 +678,7 @@
 </section>
 
 <section class="qr">
-  <h2>17. Questions possibles à l'oral</h2>
+  <h2>18. Questions possibles à l'oral</h2>
   <p class="q">Pourquoi un CycleGAN et pas un modèle supervisé, puisque UIEB a des paires ?</p>
   <p>Le sujet l'impose, et c'est réaliste : en mer, on n'a jamais la version propre. On a même cassé les
      paires d'UIEB pour que l'apprentissage soit vraiment non apparié.</p>
@@ -560,7 +706,7 @@
 </section>
 
 <section>
-  <h2>18. Lexique</h2>
+  <h2>19. Lexique</h2>
   <dl class="lexique">
     <dt>Ablation</dt><dd>Faire varier un seul réglage à la fois pour mesurer son effet.</dd>
     <dt>Annotation</dt><dd>Rectangle tracé à la main autour d'un objet, avec son nom.</dd>
