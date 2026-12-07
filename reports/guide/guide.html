@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Comprendre AquaVision Smart</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+  :root { --bleu: #0b5d7a; --clair: #e6f2f6; --gris: #555; --accent: #d9822b; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 10.6pt; line-height: 1.5;
+         color: #1d1d1d; margin: 0; }
+  h1 { font-size: 26pt; color: var(--bleu); margin: 0 0 6px; }
+  h2 { font-size: 16pt; color: var(--bleu); border-bottom: 2px solid var(--bleu); padding-bottom: 4px;
+       margin: 0 0 12px; break-after: avoid; }
+  h3 { font-size: 12pt; color: var(--bleu); margin: 16px 0 6px; break-after: avoid; }
+  section { break-before: page; }
+  section.suite { break-before: auto; margin-top: 26px; }
+  p { margin: 6px 0; }
+  ul { margin: 6px 0; padding-left: 20px; } li { margin: 3px 0; }
+  img { max-width: 100%; display: block; margin: 8px auto; }
+  figure { margin: 10px 0; break-inside: avoid; }
+  figcaption { font-size: 9pt; color: var(--gris); text-align: center; font-style: italic; }
+  .terme { font-weight: 600; color: var(--bleu); }
+  .def { color: var(--gris); font-style: italic; }
+  .boite { background: var(--clair); border-left: 4px solid var(--bleu); padding: 8px 12px; margin: 10px 0;
+           break-inside: avoid; border-radius: 0 4px 4px 0; }
+  .exemple { background: #fff6ec; border-left: 4px solid var(--accent); padding: 8px 12px; margin: 10px 0;
+             break-inside: avoid; border-radius: 0 4px 4px 0; }
+  .boite b.titre, .exemple b.titre { display: block; margin-bottom: 3px; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9.6pt; break-inside: avoid; }
+  th, td { border: 1px solid #c8d6dc; padding: 4px 6px; text-align: center; }
+  th { background: var(--bleu); color: #fff; font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  tr.mis td { background: #fff3d6; font-weight: 600; }
+  .couverture { text-align: center; padding-top: 30px; }
+  .couverture .sur { letter-spacing: 2px; color: var(--accent); font-weight: 700; font-size: 10pt; }
+  .couverture .sous { font-size: 13pt; color: var(--gris); margin-bottom: 26px; }
+  .couverture .noms { margin-top: 26px; font-size: 11pt; }
+  .sommaire ol { columns: 2; column-gap: 30px; font-size: 11pt; }
+  .qr p { margin: 2px 0; } .qr .q { font-weight: 700; color: var(--bleu); margin-top: 10px; }
+  dl.lexique dt { font-weight: 700; color: var(--bleu); margin-top: 6px; }
+  dl.lexique dd { margin: 0 0 0 14px; }
+  .schema { display: block; margin: 10px auto; }
+</style>
+</head>
+<body>
+
+<div class="couverture">
+  <p class="sur">GUIDE D'EXPLICATION · FICHE 09</p>
+  <h1>Comprendre AquaVision Smart</h1>
+  <p class="sous">Tout le projet expliqué simplement, avec des exemples,<br>
+     pour quelqu'un qui ne connaît pas l'intelligence artificielle</p>
+  <img src="../latex/figures/avant_apres_uieb.png" alt="Avant / après" style="width:92%">
+  <p class="def">De gauche à droite : la photo sous-marine brute, la méthode classique, nos modèles A, B et C,
+     et la « bonne réponse » d'UIEB.</p>
+  <p class="noms">Mouaad AMALIK · Steven Hassane KABRE · Soufiane SADDOUN · Hamza ATMANI</p>
+</div>
+
+<section class="sommaire">
+  <h2>Sommaire</h2>
+  <ol>
+    <li>Le problème, en une phrase</li>
+    <li>Les données : avec quoi on a travaillé</li>
+    <li>Ne pas tricher : entraînement, validation, test</li>
+    <li>La méthode classique : gray world + CLAHE</li>
+    <li>L'idée du CycleGAN</li>
+    <li>Les trois modèles A, B et C</li>
+    <li>Comment le modèle apprend</li>
+    <li>Comment on mesure la qualité</li>
+    <li>Les résultats sur UIEB</li>
+    <li>Les écarts sont-ils dus au hasard ?</li>
+    <li>L'ablation : régler les boutons un par un</li>
+    <li>Le test de la détection sur TrashCan</li>
+    <li>Pourquoi la détection baisse</li>
+    <li>Le modèle recopie-t-il ses exemples ?</li>
+    <li>La qualité du code</li>
+    <li>Ce qu'il faut retenir</li>
+    <li>Questions possibles à l'oral</li>
+    <li>Lexique</li>
+  </ol>
+  <div class="boite"><b class="titre">Le projet en 5 lignes</b>
+    Sous l'eau, les photos sont bleues ou vertes et floues. On a appris à un programme à leur rendre
+    des couleurs naturelles. Ce programme est un <span class="terme">CycleGAN</span>, un type d'IA qui
+    apprend à « traduire » un style d'image en un autre, entraîné par nous, depuis zéro, sur un ordinateur
+    portable. Il corrige mieux les couleurs que la méthode classique, surtout quand on l'oblige à garder les
+    contours des objets. Mais quand on donne ses images à un détecteur de déchets, le détecteur ne fait pas
+    mieux : on a mesuré pourquoi et on l'explique.
+  </div>
+</section>
+
+<section>
+  <h2>1. Le problème, en une phrase</h2>
+  <p><b>Rendre aux photos sous-marines leurs vraies couleurs, sans abîmer les objets qu'elles contiennent.</b></p>
+  <p>Sous l'eau, une photo pose trois problèmes :</p>
+  <ul>
+    <li><b>elle est bleu-vert</b> : l'eau absorbe d'abord le rouge, puis le vert ; à quelques mètres, le rouge
+        a presque disparu ;</li>
+    <li><b>elle est voilée</b> : les particules en suspension diffusent la lumière, comme du brouillard ;</li>
+    <li><b>elle manque de contraste</b> : les objets se détachent mal du fond.</li>
+  </ul>
+  <p><b>Pourquoi c'est utile ?</b> Des robots sous-marins (<span class="terme">ROV</span>
+     <span class="def">(Remotely Operated Vehicle, robot piloté à distance)</span>) filment les fonds marins
+     pour repérer des déchets. Un programme qui détecte les déchets risque de se tromper sur des images
+     bleues et voilées. L'idée du projet : restaurer d'abord l'image, pour aider ensuite ce détecteur.</p>
+  <div class="boite"><b class="titre">Ce que le sujet nous imposait</b>
+    <ul>
+      <li>Utiliser un <b>CycleGAN</b> (chapitre 5) entraîné <b>depuis zéro</b> et <b>sans paires</b>
+          (expliqué au chapitre 2) : interdit de partir d'un modèle déjà entraîné par quelqu'un d'autre.</li>
+      <li>Comparer trois versions : A (standard), B (+ contours), C (+ couleur faible).</li>
+      <li>Les comparer à une méthode classique (gray world + CLAHE).</li>
+      <li>Mesurer la qualité des images (PSNR, SSIM, UIQM, UCIQE), puis leur utilité pour un détecteur
+          de déchets, avec deux protocoles.</li>
+      <li>Vérifier que le modèle ne recopie pas ses exemples (<span class="terme">mémorisation</span>).</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>2. Les données : avec quoi on a travaillé</h2>
+  <p>Une IA apprend à partir d'exemples, comme un élève apprend avec des exercices. On a utilisé deux
+     collections de photos, appelées <span class="terme">jeux de données</span>
+     <span class="def">(dataset)</span>.</p>
+  <h3>UIEB : des photos et leur « meilleure version »</h3>
+  <p>890 photos sous-marines brutes. Pour chacune, les auteurs ont essayé 12 méthodes d'amélioration
+     et demandé à des volontaires de choisir le meilleur résultat : c'est la
+     <span class="terme">référence</span>. Attention : la référence n'est pas « la vraie couleur » (personne
+     ne l'a mesurée sous l'eau), c'est l'amélioration préférée par des humains.</p>
+  <h3>TrashCan : des vidéos de déchets au fond de la mer</h3>
+  <p>7 212 images tirées de vidéos de ROV de l'agence japonaise JAMSTEC, en eau profonde. Chaque objet est
+     entouré d'un rectangle avec son nom : 22 catégories (bouteille, sac, filet… mais aussi poisson, crabe,
+     le ROV lui-même). Ces rectangles s'appellent des <span class="terme">annotations</span>. On ne s'en
+     sert que pour tester l'utilité de la restauration, jamais pour entraîner le CycleGAN.</p>
+  <h3>« Non apparié » : pourquoi c'est important</h3>
+  <p>Dans UIEB, chaque photo brute a sa référence : ce sont des <span class="terme">paires</span>. Le sujet
+     demande d'apprendre <b>sans paires</b> (<span class="terme">non apparié</span>, en anglais
+     <i>unpaired</i>) : on montre au modèle un tas de photos brutes et un tas de photos propres, sans lui dire
+     laquelle va avec laquelle. C'est le cas réel : en mer, on n'a jamais la version propre d'une photo.</p>
+  <div class="exemple"><b class="titre">Le piège qu'on a évité</b>
+    Si on met simplement les 650 photos brutes d'un côté et leurs 650 références de l'autre, en mélangeant
+    l'ordre, le modèle voit quand même <i>les mêmes scènes</i> des deux côtés : ce n'est pas vraiment
+    non apparié. On a donc coupé les photos en deux moitiés : de la première moitié, on garde seulement
+    la photo brute (325 images, « domaine A ») ; de la seconde, seulement la référence (325 images,
+    « domaine B »). Le modèle ne voit jamais une scène sous ses deux formes.
+  </div>
+</section>
+
+<section>
+  <h2>3. Ne pas tricher : entraînement, validation, test</h2>
+  <p>Comme à l'école, on sépare les exercices d'entraînement de l'examen final. C'est une
+     <span class="terme">partition</span> <span class="def">(split)</span> :</p>
+  <table>
+    <tr><th>Partie</th><th>Images</th><th>À quoi elle sert</th></tr>
+    <tr><td>train_A</td><td>325</td><td>photos brutes pour apprendre</td></tr>
+    <tr><td>train_B</td><td>325</td><td>références (autres scènes) pour apprendre</td></tr>
+    <tr><td>validation</td><td>90</td><td>surveiller l'apprentissage, régler les réglages</td></tr>
+    <tr><td>test</td><td>150</td><td>l'examen final, utilisé une seule fois</td></tr>
+  </table>
+  <p>La partition a été <b>tirée au hasard une fois pour toutes</b> (avec une
+     <span class="terme">graine</span> <span class="def">(seed, un nombre qui fixe le hasard pour pouvoir le
+     reproduire)</span> égale à 42), avant toute expérience, et enregistrée dans des fichiers.</p>
+  <h3>TrashCan : couper par vidéo, pas par image</h3>
+  <p>Le découpage officiel de TrashCan met des images de <b>113 vidéos sur 115</b> à la fois dans
+     l'entraînement et dans la validation. Deux images consécutives d'une vidéo sont presque identiques :
+     c'est comme donner à l'examen une question déjà vue. On a donc refait le découpage <b>par vidéo</b> :
+     5 166 images d'entraînement, 911 de validation, 1 135 de test, sans aucune vidéo commune (vérifié par un
+     test automatique).</p>
+  <div class="exemple"><b class="titre">Une erreur trouvée dans UIEB</b>
+    En vérifiant les doublons (chapitre 14), on a découvert que UIEB contient <b>7 paires d'images
+    identiques au pixel près sous des noms différents</b> (par exemple 701 et 786). Comme notre partition se
+    fait par nom de fichier, l'image 701 du test est aussi dans l'entraînement. L'effet est négligeable
+    (moins de 0,05 dB), mais on le déclare : c'est une <span class="terme">fuite</span>
+    <span class="def">(leak, une information de l'examen qui a fuité dans l'entraînement)</span>.
+  </div>
+</section>
+
+<section>
+  <h2>4. La méthode classique : gray world + CLAHE</h2>
+  <p>Avant d'utiliser une IA, on vérifie ce que donne une méthode simple, sans apprentissage. C'est la
+     <span class="terme">référence de comparaison</span> <span class="def">(baseline)</span>.</p>
+  <h3>Gray world (« monde gris »)</h3>
+  <p>Hypothèse : en moyenne, une scène est grise. Si la moyenne de la photo est bleue, c'est que l'eau
+     a coloré l'image. On multiplie donc chaque canal (rouge, vert, bleu) pour que les trois moyennes soient
+     égales. C'est une <span class="terme">balance des blancs</span> automatique.</p>
+  <h3>CLAHE</h3>
+  <p><span class="terme">CLAHE</span> <span class="def">(Contrast Limited Adaptive Histogram Equalization,
+     égalisation adaptative d'histogramme à contraste limité)</span> : on découpe l'image en 8 × 8 tuiles et
+     on étire le contraste dans chacune, en le limitant pour ne pas amplifier le bruit. On l'applique
+     seulement à la luminosité, pour ne pas toucher aux couleurs.</p>
+  <div class="boite"><b class="titre">À retenir</b>
+    Gray world corrige la couleur, CLAHE le contraste. C'est rapide (quelques millisecondes), ne demande
+    aucun entraînement, et sert d'adversaire à nos modèles.
+  </div>
+</section>
+
+<section>
+  <h2>5. L'idée du CycleGAN</h2>
+  <h3>Un GAN : un faussaire et un expert</h3>
+  <p>Un <span class="terme">GAN</span> <span class="def">(Generative Adversarial Network, réseau
+     antagoniste génératif)</span> met deux réseaux en compétition :</p>
+  <ul>
+    <li>le <span class="terme">générateur</span> transforme une photo brute en photo « propre » : c'est le
+        faussaire ;</li>
+    <li>le <span class="terme">discriminateur</span> regarde une photo et dit si c'est une vraie photo propre
+        (de train_B) ou une fausse fabriquée par le générateur : c'est l'expert.</li>
+  </ul>
+  <p>À force de se faire démasquer, le faussaire produit des images de plus en plus crédibles.</p>
+  <h3>Le « cycle » : ne pas inventer n'importe quoi</h3>
+  <p>Problème : le faussaire pourrait produire une belle photo de récif… qui n'a rien à voir avec la photo
+     de départ. Sans paires, rien ne l'en empêche. La solution du CycleGAN : on entraîne
+     <b>deux</b> générateurs, un qui va de A vers B (brut → propre) et un qui revient de B vers A. On exige
+     que l'aller-retour redonne la photo de départ. C'est la <span class="terme">cohérence de cycle</span>.</p>
+  <svg class="schema" width="640" height="150" viewBox="0 0 640 150" font-family="Segoe UI, Arial" font-size="12">
+    <defs><marker id="f" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#0b5d7a"/></marker></defs>
+    <rect x="5" y="20" width="110" height="46" rx="6" fill="#e6f2f6" stroke="#0b5d7a"/>
+    <text x="60" y="40" text-anchor="middle">Photo brute</text><text x="60" y="56" text-anchor="middle">(bleue)</text>
+    <rect x="160" y="20" width="80" height="46" rx="6" fill="#0b5d7a"/>
+    <text x="200" y="48" text-anchor="middle" fill="#fff" font-weight="700">G A→B</text>
+    <rect x="285" y="20" width="110" height="46" rx="6" fill="#e6f2f6" stroke="#0b5d7a"/>
+    <text x="340" y="40" text-anchor="middle">Photo restaurée</text><text x="340" y="56" text-anchor="middle">(couleurs)</text>
+    <rect x="440" y="20" width="80" height="46" rx="6" fill="#0b5d7a"/>
+    <text x="480" y="48" text-anchor="middle" fill="#fff" font-weight="700">G B→A</text>
+    <rect x="555" y="20" width="80" height="46" rx="6" fill="#e6f2f6" stroke="#0b5d7a"/>
+    <text x="595" y="40" text-anchor="middle">Retour</text><text x="595" y="56" text-anchor="middle">(bleue)</text>
+    <line x1="115" y1="43" x2="158" y2="43" stroke="#0b5d7a" stroke-width="2" marker-end="url(#f)"/>
+    <line x1="240" y1="43" x2="283" y2="43" stroke="#0b5d7a" stroke-width="2" marker-end="url(#f)"/>
+    <line x1="395" y1="43" x2="438" y2="43" stroke="#0b5d7a" stroke-width="2" marker-end="url(#f)"/>
+    <line x1="520" y1="43" x2="553" y2="43" stroke="#0b5d7a" stroke-width="2" marker-end="url(#f)"/>
+    <rect x="285" y="100" width="110" height="40" rx="6" fill="#eee" stroke="#777"/>
+    <text x="340" y="124" text-anchor="middle">Discriminateur</text>
+    <line x1="340" y1="66" x2="340" y2="98" stroke="#777" stroke-width="2" marker-end="url(#f)"/>
+    <path d="M595,66 C595,100 60,100 60,68" fill="none" stroke="#d9822b" stroke-width="2" stroke-dasharray="5,4"/>
+    <text x="160" y="96" fill="#d9822b" font-weight="700">doit redonner la photo de départ</text>
+  </svg>
+  <p>Une fois l'entraînement fini, on ne garde que le générateur A→B : c'est lui qui restaure.</p>
+  <div class="boite"><b class="titre">Nos réseaux, en chiffres</b>
+    <ul>
+      <li>Générateurs : réseau <span class="terme">ResNet</span> à 6 <span class="terme">blocs
+          résiduels</span> <span class="def">(des étages qui ajoutent une correction à l'image au lieu de la
+          refaire entièrement)</span>, 7,8 millions de <span class="terme">paramètres</span>
+          <span class="def">(les nombres que le réseau ajuste en apprenant)</span>.</li>
+      <li>Discriminateurs : <span class="terme">PatchGAN</span> 70 × 70 : au lieu de juger l'image entière,
+          il juge chaque carré de 70 × 70 pixels. 2,8 millions de paramètres.</li>
+      <li>Images de 128 × 128 pixels, pour tenir dans la mémoire et le temps d'un ordinateur portable.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>6. Les trois modèles A, B et C</h2>
+  <p>Les trois modèles ont <b>exactement</b> la même architecture, les mêmes données et le même temps
+     d'entraînement. Seul change ce qu'on leur demande de respecter, via la
+     <span class="terme">fonction de perte</span> <span class="def">(loss, la note de « faute » que le modèle
+     cherche à rendre la plus petite possible)</span>.</p>
+  <table>
+    <tr><th>Modèle</th><th>Ce qu'on ajoute</th><th>Pourquoi</th></tr>
+    <tr><td><b>A</b> standard</td><td>rien : CycleGAN classique</td><td>point de départ</td></tr>
+    <tr><td><b>B</b> + contours</td><td>perte de contours (Sobel), poids 1</td><td>changer les couleurs, pas la forme des objets</td></tr>
+    <tr><td><b>C</b> + couleur</td><td>B + perte « gray world », poids 0,5</td><td>pousser vers des couleurs équilibrées</td></tr>
+  </table>
+  <h3>La perte de contours (modèle B)</h3>
+  <p>Le <span class="terme">filtre de Sobel</span> repère les contours d'une image (là où la luminosité change
+     brusquement). On calcule les contours de la photo brute et ceux de la photo restaurée, et on pénalise
+     la différence. Message au modèle : « tu peux changer les couleurs, mais les bords des objets doivent
+     rester au même endroit ».</p>
+  <h3>La perte de couleur (modèle C)</h3>
+  <p>On pénalise l'écart entre les moyennes des canaux rouge, vert et bleu de l'image restaurée : c'est
+     l'hypothèse gray world du chapitre 4, mais apprise. Elle est volontairement « faible » (poids 0,5) pour
+     ne pas forcer toutes les images à devenir grises.</p>
+</section>
+
+<section>
+  <h2>7. Comment le modèle apprend</h2>
+  <p>L'apprentissage se fait par <span class="terme">époques</span> <span class="def">(epoch, un passage
+     complet sur toutes les images d'entraînement)</span>. À chaque petit groupe de 4 images (un
+     <span class="terme">lot</span>, <i>batch</i>), le modèle fait une prédiction, on calcule sa perte, et
+     l'<span class="terme">optimiseur</span> Adam ajuste légèrement les 7,8 millions de paramètres pour
+     réduire la perte.</p>
+  <ul>
+    <li><b>200 époques</b> : vitesse d'apprentissage constante pendant 100 époques, puis diminuée
+        progressivement jusqu'à zéro (le modèle fait des pas de plus en plus petits pour se stabiliser).</li>
+    <li><b>Augmentation de données</b> : à chaque passage, on recadre l'image au hasard et on la retourne
+        parfois en miroir, pour que le modèle ne mémorise pas une position exacte.</li>
+    <li><b>Réserve d'images</b> de 50 : le discriminateur juge aussi d'anciennes images du générateur, ce
+        qui stabilise la compétition.</li>
+    <li><b>Précision mixte</b> <span class="def">(AMP, calculer en partie avec des nombres moins précis pour
+        aller deux fois plus vite)</span>.</li>
+    <li><b>Sauvegardes</b> toutes les 30 minutes : si l'ordinateur s'arrête, on reprend où on en était.
+        Ça nous a servi : une mise en veille a fait planter la carte graphique, l'entraînement a repris
+        tout seul.</li>
+  </ul>
+  <div class="exemple"><b class="titre">Le coût réel</b>
+    Un modèle = 1,2 à 1,3 heure de carte graphique (RTX 3070 portable), environ 22 secondes par époque.
+    Avec l'ablation (4 modèles de plus) et les 27 entraînements du détecteur, le projet représente
+    plusieurs dizaines d'heures de calcul.
+  </div>
+</section>
+
+<section>
+  <h2>8. Comment on mesure la qualité</h2>
+  <h3>Avec la référence : PSNR et SSIM</h3>
+  <ul>
+    <li><span class="terme">PSNR</span> <span class="def">(Peak Signal-to-Noise Ratio, rapport signal sur
+        bruit de crête)</span>, en décibels (dB) : mesure l'écart pixel par pixel avec la référence.
+        Plus c'est haut, plus c'est proche. +3 dB ≈ deux fois moins d'erreur.</li>
+    <li><span class="terme">SSIM</span> <span class="def">(Structural Similarity, similarité
+        structurelle)</span>, entre 0 et 1 : compare les structures (contours, textures), plus proche de ce
+        que voit l'œil. 1 = identique.</li>
+  </ul>
+  <h3>Sans référence : UIQM et UCIQE</h3>
+  <p>En vrai, sous l'eau, on n'a pas de référence. Deux scores ont été inventés pour juger une photo
+     sous-marine seule : <span class="terme">UIQM</span> (couleurs, netteté, contraste) et
+     <span class="terme">UCIQE</span> (variété des couleurs, contraste, saturation). Plus c'est haut, mieux
+     c'est. Attention : on peut les « tricher » en saturant les couleurs.</p>
+  <h3>Pour la détection : mAP et rappel</h3>
+  <ul>
+    <li>Le <span class="terme">rappel</span> <span class="def">(recall)</span> : parmi les objets présents,
+        quelle proportion le détecteur trouve-t-il ?</li>
+    <li>La <span class="terme">mAP@50</span> <span class="def">(mean Average Precision, précision moyenne)</span>,
+        entre 0 et 1 : combine « trouve-t-il les objets ? » et « se trompe-t-il souvent ? ». Un objet compte
+        comme trouvé si le rectangle prédit recouvre au moins 50 % du vrai rectangle.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>9. Les résultats sur UIEB</h2>
+  <p>Sur les 150 images du test (moyennes) :</p>
+  <table>
+    <tr><th>Méthode</th><th>PSNR ↑</th><th>SSIM ↑</th><th>UIQM ↑</th><th>UCIQE ↑</th></tr>
+    <tr><td>Photo brute</td><td>17,64</td><td>0,763</td><td>2,76</td><td>21,4</td></tr>
+    <tr><td>Gray world + CLAHE</td><td>15,95</td><td>0,789</td><td>3,20</td><td>25,0</td></tr>
+    <tr><td>A (standard)</td><td>19,78</td><td>0,745</td><td>3,24</td><td>27,7</td></tr>
+    <tr class="mis"><td>B (+ contours)</td><td>20,21</td><td>0,787</td><td>3,25</td><td>27,9</td></tr>
+    <tr><td>C (+ couleur)</td><td>20,19</td><td>0,787</td><td>3,26</td><td>27,9</td></tr>
+  </table>
+  <h3>Ce qu'on lit</h3>
+  <ul>
+    <li><b>Les trois CycleGAN battent la méthode classique en PSNR</b> (≈ +4 dB) : leurs couleurs sont bien
+        plus proches de la référence. La méthode classique fait même <i>baisser</i> le PSNR par rapport à la
+        photo brute : elle corrige trop.</li>
+    <li><b>A abîme la structure</b> : son SSIM (0,745) est plus bas que celui de la photo brute. Il change
+        les couleurs mais déforme un peu les textures (sable, coraux).</li>
+    <li><b>B répare ce défaut</b> : la perte de contours fait remonter le SSIM à 0,787 et ajoute 0,4 dB de
+        PSNR. C'est notre modèle retenu.</li>
+    <li><b>C n'apporte rien de plus que B</b> : la perte de couleur ne change rien de mesurable.</li>
+  </ul>
+  <figure>
+    <img src="../latex/figures/avant_apres_uieb.png" alt="Comparaison" style="width:68%">
+    <figcaption>5 images du test : brute, gray world + CLAHE, A, B, C, référence.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>10. Les écarts sont-ils dus au hasard ?</h2>
+  <p>Si on avait tiré 150 autres images de test, les moyennes auraient un peu changé. Pour savoir si un
+     écart est réel, on calcule un <span class="terme">intervalle de confiance à 95 %</span> : une
+     fourchette dans laquelle la vraie valeur a 95 % de chances de se trouver.</p>
+  <p>Méthode utilisée : le <span class="terme">bootstrap</span>. On retire au hasard 150 images parmi les
+     150 (avec remise : certaines reviennent plusieurs fois, d'autres pas du tout), on recalcule la moyenne,
+     et on recommence 2 000 fois. La fourchette qui contient 95 % de ces moyennes est l'intervalle.</p>
+  <h3>Comparaison directe avec B (bootstrap apparié)</h3>
+  <table>
+    <tr><th>B − méthode</th><th>PSNR</th><th>SSIM</th><th>Conclusion</th></tr>
+    <tr><td>Photo brute</td><td>+2,58 [1,89 ; 3,27]</td><td>+0,024 [0,002 ; 0,046]</td><td>B meilleur</td></tr>
+    <tr><td>Gray world + CLAHE</td><td>+4,26 [3,70 ; 4,81]</td><td>−0,002 [−0,018 ; 0,015]</td><td>B meilleur en PSNR, égal en SSIM</td></tr>
+    <tr><td>A</td><td>+0,44 [0,24 ; 0,64]</td><td>+0,042 [0,036 ; 0,048]</td><td>B meilleur</td></tr>
+    <tr><td>C</td><td>+0,02 [−0,16 ; 0,21]</td><td>0,000 [−0,006 ; 0,005]</td><td>pas de différence</td></tr>
+  </table>
+  <div class="boite"><b class="titre">Règle de lecture</b>
+    Si l'intervalle ne contient pas 0, l'écart est <b>significatif</b> (pas dû au hasard). L'intervalle de
+    B − A en SSIM est [0,036 ; 0,048] : il ne contient pas 0, donc la perte de contours aide vraiment.
+    Celui de B − C contient 0 : on ne peut pas départager B et C.
+  </div>
+</section>
+
+<section>
+  <h2>11. L'ablation : régler les boutons un par un</h2>
+  <p>Une <span class="terme">ablation</span> consiste à faire varier un seul réglage à la fois pour voir son
+     effet. On a entraîné 4 modèles de plus, en changeant le poids des contours (λ_edge) ou de la couleur
+     (λ_color). Mesures sur la <b>validation</b> (90 images), pas sur le test, pour ne pas choisir nos réglages
+     en regardant l'examen.</p>
+  <table>
+    <tr><th>Réglage</th><th>PSNR</th><th>SSIM</th></tr>
+    <tr><td>λ_edge = 0,5</td><td>19,99</td><td>0,768</td></tr>
+    <tr class="mis"><td>λ_edge = 1 (= B)</td><td>20,39</td><td>0,784</td></tr>
+    <tr><td>λ_edge = 2</td><td>20,42</td><td>0,808</td></tr>
+    <tr><td>λ_color = 0,1</td><td>20,37</td><td>0,785</td></tr>
+    <tr><td>λ_color = 0,5 (= C)</td><td>20,06</td><td>0,775</td></tr>
+    <tr><td>λ_color = 2</td><td>20,44</td><td>0,783</td></tr>
+  </table>
+  <ul>
+    <li><b>Plus on insiste sur les contours, plus le SSIM monte</b> (0,768 → 0,784 → 0,808) : l'effet est
+        régulier, ce qui confirme que c'est bien cette perte qui protège la structure.</li>
+    <li><b>Le poids de la couleur ne change rien de clair</b> : les écarts restent dans le bruit.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>12. Le test de la détection sur TrashCan</h2>
+  <p>La vraie question : <b>une image restaurée aide-t-elle à trouver les déchets ?</b> On utilise un
+     détecteur d'objets, <span class="terme">YOLOv8n</span> <span class="def">(You Only Look Once, version 8,
+     taille « nano » : un détecteur rapide et léger)</span>, entraîné <b>3 fois avec 3 graines différentes</b>
+     pour mesurer la part de hasard.</p>
+  <p>Pour TrashCan, les images sont grandes et notre générateur travaille à 128 px. L'appliquer directement
+     produit des damiers. On a donc utilisé un <span class="terme">transfert basse résolution</span> : on
+     réduit l'image, on la restaure, on calcule <i>la différence</i> (la correction de couleur), on agrandit
+     cette différence et on l'ajoute à l'image d'origine. On garde ainsi les détails fins.</p>
+  <figure>
+    <img src="../latex/figures/trashcan_restore_modes.jpg" alt="Modes de restauration" style="width:62%">
+    <figcaption>Application directe (damiers) contre transfert basse résolution (retenu).</figcaption>
+  </figure>
+  <h3>Deux protocoles</h3>
+  <ul>
+    <li><b>(i) Détecteur gelé</b> : entraîné sur les images originales, puis testé sur les images restaurées.
+        Question : « peut-on brancher la restauration devant un détecteur existant ? »</li>
+    <li><b>(ii) Détecteur réentraîné</b> : entraîné et testé sur le même type d'image restaurée.
+        Question : « la restauration contient-elle plus d'information utile ? »</li>
+  </ul>
+  <table>
+    <tr><th>Testé sur</th><th>(i) gelé</th><th>(ii) réentraîné</th></tr>
+    <tr class="mis"><td>Originales</td><td>0,161 [0,147 ; 0,179]</td><td>0,161 (identique)</td></tr>
+    <tr><td>Gray world + CLAHE</td><td>0,105</td><td>0,176 [0,162 ; 0,194]</td></tr>
+    <tr><td>A</td><td>0,083</td><td>0,125</td></tr>
+    <tr><td>B</td><td>0,118</td><td>0,119</td></tr>
+    <tr><td>C</td><td>0,121</td><td>0,147</td></tr>
+  </table>
+  <p class="def">mAP@50 sur 1 135 images de test, moyenne des 3 graines.</p>
+</section>
+
+<section>
+  <h2>13. Pourquoi la détection baisse</h2>
+  <h3>Protocole (i) : le détecteur est dépaysé</h3>
+  <p>Toutes les restaurations font chuter le détecteur gelé (de 0,161 à 0,08–0,12), et l'écart est
+     significatif. Le détecteur a appris à reconnaître les objets <i>dans leur apparence bleu-vert</i>.
+     Changer les couleurs, c'est lui montrer un monde qu'il ne connaît pas : c'est un
+     <span class="terme">décalage de domaine</span> <span class="def">(domain shift)</span>.</p>
+  <div class="exemple"><b class="titre">La bonne nouvelle cachée</b>
+    B et C font <b>nettement moins chuter</b> le détecteur que A (0,118 et 0,121 contre 0,083, intervalles
+    disjoints). La perte de contours protège la forme des objets, et le détecteur en profite. Le gain de SSIM
+    mesuré sur UIEB se retrouve donc sur une vraie tâche.
+  </div>
+  <h3>Protocole (ii) : la restauration n'ajoute pas d'information</h3>
+  <p>Quand le détecteur réapprend sur les images restaurées, aucun CycleGAN ne dépasse les originales.
+     La méthode classique est un peu devant (0,176 contre 0,161), mais les deux fourchettes se chevauchent :
+     <b>on ne peut pas conclure à un gain</b>.</p>
+  <p>Trois raisons :</p>
+  <ul>
+    <li><b>Changer les couleurs n'ajoute pas d'information</b> : un objet invisible dans la photo brute
+        ne devient pas visible. Le détecteur apprend déjà à ignorer les variations de couleur (son
+        entraînement modifie lui-même les teintes).</li>
+    <li><b>Décalage UIEB → TrashCan</b> : notre générateur a appris sur des eaux côtières claires et
+        colorées ; TrashCan, c'est du grand fond, éclairé par des projecteurs, avec du texte incrusté.</li>
+    <li><b>128 px</b> : le générateur ne voit qu'une version très réduite de l'image et ne peut pas
+        restaurer la netteté.</li>
+  </ul>
+  <p>Exemple par classe : les conteneurs (trash_container) passent de 0,50 sur les originales à 0,31 avec B
+     en protocole (i), et les plantes s'effondrent (0,17 → 0,01) : leur reconnaissance dépend justement de
+     leur couleur verte d'origine.</p>
+  <div class="boite"><b class="titre">Le message scientifique</b>
+    Une meilleure image pour l'œil (PSNR, SSIM) n'est pas forcément une meilleure image pour une machine.
+    Le sujet accepte ce résultat s'il est analysé : c'est ce qu'on a fait.
+  </div>
+</section>
+
+<section>
+  <h2>14. Le modèle recopie-t-il ses exemples ?</h2>
+  <p>Une IA générative peut tricher en <span class="terme">mémorisant</span> : au lieu de restaurer, elle
+     recrache une image d'entraînement qui ressemble. Pour le vérifier :</p>
+  <ol>
+    <li>On transforme chaque image en un « résumé » de 512 nombres avec un réseau connu (AlexNet), qui décrit
+        son contenu : c'est une <span class="terme">empreinte</span> <span class="def">(embedding)</span>.</li>
+    <li>Pour chaque image restaurée du test, on cherche l'image de train_B dont l'empreinte est la plus
+        proche : c'est son <span class="terme">plus proche voisin</span>.</li>
+    <li>On mesure la ressemblance (<span class="terme">similarité cosinus</span>, entre 0 et 1) et on compte
+        les quasi-doublons (au-dessus d'un seuil fixé sur la validation : 0,898).</li>
+    <li>On compare avec un <span class="terme">témoin</span> : les vraies références du test, qui n'ont
+        jamais été vues par le modèle.</li>
+  </ol>
+  <table>
+    <tr><th>Images du test</th><th>Similarité max.</th><th>Quasi-doublons</th></tr>
+    <tr><td>Références (témoin)</td><td>1,000</td><td>2,7 %</td></tr>
+    <tr><td>A</td><td>0,942</td><td>1,3 %</td></tr>
+    <tr><td>B</td><td>0,939</td><td>1,3 %</td></tr>
+    <tr><td>C</td><td>0,943</td><td>0,7 %</td></tr>
+  </table>
+  <p><b>Conclusion : pas de mémorisation.</b> Nos images ressemblent <i>moins</i> à l'entraînement que les
+     vraies références. Le 1,000 du témoin nous a fait découvrir les 7 doublons d'UIEB (chapitre 3).</p>
+  <figure>
+    <img src="../latex/figures/nn_grid_B_top.jpg" alt="Plus proches voisins" style="width:92%">
+    <figcaption>En haut : les 8 sorties de B les plus proches de l'entraînement ; en bas : leur plus proche
+      voisin. Ce sont des scènes du même type, pas des copies.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>15. La qualité du code</h2>
+  <p>Le second cours (déploiement) demande un projet « industrialisable ». Ce qu'on a mis en place :</p>
+  <ul>
+    <li><b>Structure Cookiecutter Data Science</b> : un dossier par rôle (code, réglages, scripts, tests,
+        données, rapports).</li>
+    <li><b>Une interface commune</b> <code>Restorer.restore(image)</code> : la photo brute, la méthode
+        classique et les CycleGAN s'utilisent de la même façon. Ajouter une méthode ne demande pas de modifier
+        le reste (principe <span class="terme">ouvert/fermé</span>).</li>
+    <li><b>44 tests automatiques</b> (pytest) et vérification du style (ruff, norme PEP 8).</li>
+    <li><b>Intégration continue</b> <span class="def">(CI)</span> : GitHub Actions relance tests et
+        vérifications à chaque envoi de code ; analyse de qualité SonarCloud.</li>
+    <li><b>MLflow</b> : un carnet de bord qui enregistre réglages, pertes et métriques de chaque
+        entraînement.</li>
+    <li><b>API FastAPI</b> : un service web qui reçoit une photo et renvoie la photo restaurée
+        (<code>POST /restore?method=B</code>).</li>
+    <li><b>Docker</b> : une « boîte » qui contient le programme et tout ce dont il a besoin, pour qu'il
+        tourne de la même façon sur n'importe quel ordinateur.</li>
+    <li><b>Fiche de données</b> (DATA_CARD.md) : origine, licences, partitions et biais des données.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>16. Ce qu'il faut retenir</h2>
+  <ol>
+    <li>Un CycleGAN entraîné <b>sans paires et depuis zéro</b>, en ~1,3 h par modèle, corrige les couleurs
+        sous-marines bien mieux que la méthode classique (+4 dB de PSNR).</li>
+    <li>La <b>perte de contours</b> (modèle B) est l'ajout qui compte : elle protège la structure (SSIM) et,
+        l'ablation le confirme, son effet grandit avec son poids.</li>
+    <li>La <b>perte de couleur</b> (modèle C) n'apporte rien de mesurable.</li>
+    <li>Pour la <b>détection de déchets</b>, la restauration n'aide pas : elle déroute un détecteur gelé et
+        n'apporte pas de gain significatif à un détecteur réentraîné. B et C font toutefois moins de dégâts
+        que A.</li>
+    <li>Le modèle <b>ne recopie pas</b> ses exemples ; on a trouvé et déclaré 7 doublons dans UIEB.</li>
+    <li>Leçon générale : <b>une belle image n'est pas forcément une image utile</b> ; il faut tester sur la
+        tâche réelle.</li>
+  </ol>
+</section>
+
+<section class="qr">
+  <h2>17. Questions possibles à l'oral</h2>
+  <p class="q">Pourquoi un CycleGAN et pas un modèle supervisé, puisque UIEB a des paires ?</p>
+  <p>Le sujet l'impose, et c'est réaliste : en mer, on n'a jamais la version propre. On a même cassé les
+     paires d'UIEB pour que l'apprentissage soit vraiment non apparié.</p>
+  <p class="q">Les références UIEB sont-elles la vérité ?</p>
+  <p>Non : ce sont les améliorations préférées par des volontaires. Le PSNR mesure donc la ressemblance à un
+     goût humain, pas aux vraies couleurs. C'est pourquoi on ajoute UIQM, UCIQE et la détection.</p>
+  <p class="q">Pourquoi 128 pixels ?</p>
+  <p>Budget de calcul : un ordinateur portable et quelques heures par modèle. C'est une limite déclarée ;
+     elle explique en partie l'absence de gain en détection.</p>
+  <p class="q">Votre modèle est-il meilleur que la méthode classique ?</p>
+  <p>Pour la qualité d'image, oui, nettement (PSNR). Pour la détection en protocole (ii), non : la méthode
+     classique est même un peu devant, sans que l'écart soit significatif.</p>
+  <p class="q">Pourquoi 3 graines pour le détecteur mais une seule pour le CycleGAN ?</p>
+  <p>Le détecteur est rapide à entraîner ; trois CycleGAN de plus par variante auraient demandé une dizaine
+     d'heures supplémentaires. La variabilité du générateur n'est donc pas mesurée : limite déclarée.</p>
+  <p class="q">Comment savez-vous que vos résultats ne sont pas dus au hasard ?</p>
+  <p>Intervalles de confiance par bootstrap (2 000 tirages) et 3 graines pour la détection. On ne conclut
+     que si les intervalles ne se recouvrent pas.</p>
+  <p class="q">Qu'avez-vous découvert d'inattendu ?</p>
+  <p>Les 7 doublons d'UIEB, et le fait que le découpage officiel de TrashCan mélange les vidéos entre
+     entraînement et validation. On a corrigé le second et déclaré le premier.</p>
+  <p class="q">Qu'améliorer avec plus de temps ?</p>
+  <p>Entraîner à plus haute résolution, sur des images d'eau profonde proches de TrashCan, plusieurs graines
+     par générateur, et dédupliquer UIEB sur le contenu des pixels.</p>
+</section>
+
+<section>
+  <h2>18. Lexique</h2>
+  <dl class="lexique">
+    <dt>Ablation</dt><dd>Faire varier un seul réglage à la fois pour mesurer son effet.</dd>
+    <dt>Annotation</dt><dd>Rectangle tracé à la main autour d'un objet, avec son nom.</dd>
+    <dt>Bootstrap</dt><dd>Tirer au hasard, avec remise, de nombreux échantillons pour estimer une fourchette.</dd>
+    <dt>CLAHE</dt><dd>Amélioration de contraste par zones, limitée pour ne pas amplifier le bruit.</dd>
+    <dt>CycleGAN</dt><dd>GAN à deux générateurs (aller et retour) qui apprend sans paires grâce au cycle.</dd>
+    <dt>Décalage de domaine</dt><dd>Différence entre les images d'entraînement et celles d'utilisation.</dd>
+    <dt>Discriminateur</dt><dd>Réseau qui juge si une image est vraie ou fabriquée.</dd>
+    <dt>Époque</dt><dd>Un passage complet sur toutes les images d'entraînement.</dd>
+    <dt>Fuite (leak)</dt><dd>Information du test présente, par erreur, dans l'entraînement.</dd>
+    <dt>GAN</dt><dd>Réseau génératif antagoniste : un générateur contre un discriminateur.</dd>
+    <dt>Générateur</dt><dd>Réseau qui fabrique l'image (ici : la photo restaurée).</dd>
+    <dt>Graine (seed)</dt><dd>Nombre qui fixe le hasard pour rendre une expérience reproductible.</dd>
+    <dt>Gray world</dt><dd>Correction qui rend égales les moyennes rouge, verte et bleue.</dd>
+    <dt>Intervalle de confiance</dt><dd>Fourchette contenant la vraie valeur avec 95 % de chances.</dd>
+    <dt>mAP@50</dt><dd>Score de détection entre 0 et 1 (objets trouvés et peu d'erreurs).</dd>
+    <dt>Mémorisation</dt><dd>Le modèle recopie ses exemples au lieu de généraliser.</dd>
+    <dt>Non apparié (unpaired)</dt><dd>Apprendre sans savoir quelle photo propre correspond à quelle photo brute.</dd>
+    <dt>Perte (loss)</dt><dd>Note de « faute » que le modèle cherche à minimiser.</dd>
+    <dt>PSNR</dt><dd>Écart pixel à pixel avec la référence, en dB (plus haut = plus proche).</dd>
+    <dt>Rappel</dt><dd>Proportion des objets présents que le détecteur trouve.</dd>
+    <dt>ROV</dt><dd>Robot sous-marin piloté à distance.</dd>
+    <dt>Sobel</dt><dd>Filtre qui fait ressortir les contours d'une image.</dd>
+    <dt>SSIM</dt><dd>Similarité de structure avec la référence, entre 0 et 1.</dd>
+    <dt>UIQM / UCIQE</dt><dd>Scores de qualité d'image sous-marine sans référence.</dd>
+    <dt>YOLOv8n</dt><dd>Détecteur d'objets rapide et léger.</dd>
+  </dl>
+</section>
+
+</body>
+</html>
