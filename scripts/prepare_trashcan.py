@@ -23,12 +23,21 @@ CHECKPOINTS = {
 }
 
 
+RELEASE = Path("models/release")
+
+
+def checkpoint_for(method: str) -> Path:
+    """Local training checkpoint if present, otherwise the released G_AB weights (GitHub v1.0)."""
+    local = CHECKPOINTS[method]
+    return local if local.exists() else RELEASE / f"cyclegan_{local.parent.name}_G_AB.pt"
+
+
 def make_restorer(method: str, work_size: int) -> Restorer | None:
     if method == "original":
         return None
     if method == "grayworld_clahe":
         return GrayWorldClaheRestorer()
-    return CycleGANRestorer(CHECKPOINTS[method], name=method, work_size=work_size)
+    return CycleGANRestorer(checkpoint_for(method), name=method, work_size=work_size)
 
 
 def main() -> None:

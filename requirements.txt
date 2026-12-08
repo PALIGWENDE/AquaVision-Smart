@@ -19,3 +19,9 @@ pytest>=8
 pytest-cov>=5
 ruff>=0.5
 pre-commit>=3
+# Notebook
+jupyter>=1.0
+nbconvert>=7
+ipykernel>=6
+pandas>=2
+matplotlib>=3.8

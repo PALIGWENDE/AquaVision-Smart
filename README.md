@@ -10,6 +10,32 @@ puis évaluation de l'utilité des images restaurées pour la **détection de d�
 | C | B + régularisation colorimétrique faible (gray world) |
 | Classique | Balance des blancs gray world + CLAHE |
 
+## Livrables
+
+| Livrable | Emplacement |
+|---|---|
+| **Notebook de reproduction** (exécuté, résultats comparés au rapport) | [`notebooks/AquaVision_results.ipynb`](notebooks/AquaVision_results.ipynb) |
+| **Article IEEE** (anglais + version française), sources LaTeX | [`reports/ieee/`](reports/ieee/) — zip Overleaf : `reports/AquaVision_IEEE_overleaf.zip` |
+| **Poids** (CycleGAN A, B, C, ablation ; 15 détecteurs YOLOv8n) | [Release v1.0](https://github.com/PALIGWENDE/AquaVision-Smart/releases/tag/v1.0) |
+| **Jeu généré** (test UIEB restauré + `metadata.json`) | régénéré par le notebook dans `data/generated/uieb_test/` (licence UIEB : non redistribué) |
+| Résultats chiffrés | [`reports/RESULTATS.md`](reports/RESULTATS.md), [`reports/INTERVALLES.md`](reports/INTERVALLES.md) |
+| Figures | [`reports/figures/en/`](reports/figures/en/), [`reports/figures/fr/`](reports/figures/fr/) |
+| Fiche de données | [`DATA_CARD.md`](DATA_CARD.md) |
+| Guide d'explication simplifié | [`reports/Guide_AquaVision_explique_simplement.pdf`](reports/Guide_AquaVision_explique_simplement.pdf) |
+
+### Lancer le notebook
+
+```bash
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+pip install -r requirements.txt && pip install -e .
+# placer UIEB dans data/raw/uieb/ et TrashCan dans data/raw/trashcan/ (voir « Données »)
+jupyter notebook notebooks/AquaVision_results.ipynb
+```
+
+Le notebook télécharge les poids, régénère le jeu restauré, recalcule PSNR/SSIM/UIQM/UCIQE avec
+IC 95 %, l'ablation, la détection (protocoles i et ii, 3 graines) et le contrôle de mémorisation,
+et affiche l'écart avec les valeurs de l'article. `RUN_DETECTION = False` saute la partie YOLO (≈ 1 h sur RTX 3070). Exécution enregistrée : **toutes les valeurs recalculées sont identiques à celles de l'article**.
+
 ## Structure
 
 ```

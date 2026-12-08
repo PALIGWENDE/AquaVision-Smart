@@ -1,0 +1,744 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,babel}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{gen}{RGB}{11,93,122}
+\definecolor{dis}{RGB}{120,120,120}
+\definecolor{lossc}{RGB}{217,130,43}
+\newcommand{\best}[1]{\textbf{#1}}
+\renewcommand{\IEEEkeywordsname}{Mots-clés}
+
+\begin{document}
+
+\title{AquaVision Smart : restauration non appariée d'images sous-marines par CycleGAN\\
+et utilité pour la détection de déchets marins}
+
+\author{
+\IEEEauthorblockN{Mouaad Amalik}
+\and
+\IEEEauthorblockN{Steven Hassane Kabre}
+\and
+\IEEEauthorblockN{Soufiane Saddoun}
+\and
+\IEEEauthorblockN{Hamza Atmani}
+\and
+\IEEEauthorblockA{\textit{IA générative visuelle \& Déploiement des systèmes intelligents --- Fiche projet 09}\\
+Code, notebook et poids : \url{https://github.com/PALIGWENDE/AquaVision-Smart}}
+}
+
+\maketitle
+
+\begin{abstract}
+Sous l'eau, le rouge disparaît en quelques mètres et la diffusion voile l'image, qui devient
+bleu-vert et peu contrastée. Nous entraînons depuis zéro, sans aucune supervision appariée, un
+CycleGAN à $128\times128$ pixels sur le jeu UIEB, partitionné de sorte que le domaine des images
+brutes et celui des références proviennent de \emph{scènes disjointes}. Nous comparons un modèle
+standard (A) à deux variantes : (B) ajoute une perte de constance des contours de Sobel,
+bidirectionnelle et invariante à l'échelle, et (C) y ajoute une régularisation colorimétrique faible
+de type \emph{gray world}. Sur les 150 images de test d'UIEB, B atteint 20,21~dB de PSNR
+[19,73 ; 20,68], contre 15,95~dB pour gray world + CLAHE et 17,64~dB pour l'image brute ; la perte de
+contours corrige la dégradation structurelle de A (SSIM 0,787 contre 0,745, intervalle apparié à
+95~\% [0,036 ; 0,048]) et son effet croît avec son poids dans l'ablation ; la perte de couleur
+n'apporte aucun gain mesurable. Nous testons ensuite l'utilité des images restaurées pour la
+détection de déchets sur TrashCan avec YOLOv8n (3 graines, partition par vidéo, 1\,135 images de
+test). La restauration \emph{fait baisser} la mAP@50 d'un détecteur entraîné sur les images
+originales (0,161 $\to$ 0,083--0,121), même si B et C la dégradent nettement moins que A ; avec un
+détecteur réentraîné sur les images restaurées, aucun CycleGAN ne dépasse les originales. Un
+contrôle par plus proche voisin dans l'espace des caractéristiques d'AlexNet ne montre aucune
+mémorisation, et a révélé sept paires d'images identiques au pixel près dans UIEB, que nous
+déclarons.
+\end{abstract}
+
+\begin{IEEEkeywords}
+amélioration d'images sous-marines, CycleGAN, traduction d'images non appariée, perte de contours,
+détection de déchets marins, décalage de domaine, YOLOv8
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+
+Sous l'eau, la lumière est absorbée de façon sélective : le rouge disparaît après quelques mètres,
+puis le vert, et les particules en suspension renvoient la lumière vers la caméra. Les images prises
+par des plongeurs ou des robots téléopérés (ROV) sont donc bleu-vert, voilées et peu contrastées.
+Les restaurer aide les opérateurs humains, mais notre question est applicative : \emph{une image
+restaurée aide-t-elle un détecteur à trouver les déchets marins ?} L'enjeu concerne la surveillance
+autonome des fonds marins, où un objet manqué coûte cher et où les données annotées sont rares.
+
+La difficulté centrale est l'absence de vérité terrain : on ne peut pas photographier la même scène
+avec et sans eau. Les références d'UIEB~\cite{uieb} sont les sorties de méthodes d'amélioration
+existantes préférées par des volontaires, et non des mesures physiques. Nous utilisons donc un
+apprentissage \emph{non apparié} avec un CycleGAN~\cite{cyclegan}, qui transforme un ensemble
+d'images brutes en un ensemble d'images propres sans jamais voir de paire alignée. L'architecture
+(deux générateurs, deux discriminateurs, pertes de cycle et d'identité, poids appris depuis zéro) et
+la résolution sont imposées par la fiche du projet ; notre travail porte sur les pertes, le protocole
+de données et l'évaluation.
+
+\textbf{Contributions.}
+\begin{enumerate}
+  \item Un protocole \emph{réellement non apparié} sur UIEB : le domaine brut A et le domaine de
+        référence B sont tirés de deux moitiés disjointes des scènes d'entraînement ; le modèle ne
+        voit jamais une scène sous ses deux formes (mélanger simplement les paires, comme on le fait
+        souvent, laisse fuiter l'appariement).
+  \item Une \emph{perte de constance des contours bidirectionnelle et invariante à l'échelle} : les
+        cartes de magnitude de Sobel sont normalisées par leur moyenne, si bien que la perte
+        pénalise les contours déplacés ou inventés, mais pas la hausse globale de contraste que la
+        restauration doit produire.
+  \item Un \emph{transfert basse résolution} qui applique un générateur entraîné à 128~px à des
+        images pleine résolution sans artefacts en damier.
+  \item Une étude d'utilité à deux protocoles sur TrashCan~\cite{trashcan} (détecteur gelé ou
+        réentraîné, 3 graines, intervalles bootstrap) sur une partition \emph{par vidéo}, car le
+        découpage officiel partage 113 de ses 115 vidéos entre entraînement et validation.
+  \item Un contrôle de mémorisation et de fuite dans un espace de caractéristiques, qui a mis au jour
+        sept paires d'images dupliquées dans UIEB.
+\end{enumerate}
+
+%=====================================================================
+\section{Travaux connexes}
+
+\subsection{Méthodes physiques et classiques}
+La formation d'une image sous-marine est généralement modélisée comme un signal direct atténué par
+une transmission dépendant de la longueur d'onde, auquel s'ajoute un terme de rétrodiffusion. Les
+méthodes de restauration estiment ces grandeurs : le \emph{dark channel prior}~\cite{dcp} a été
+adapté à l'eau par l'UDCP~\cite{udcp}, et Sea-thru~\cite{seathru} retrouve les couleurs avec un modèle
+révisé qui exploite des cartes de profondeur. Ces méthodes exigent des a priori ou une profondeur
+rarement disponibles sur un ROV. Les méthodes d'amélioration corrigent plutôt l'apparence
+directement : la balance des blancs \emph{gray world}~\cite{grayworld} suppose que la couleur moyenne
+d'une scène est achromatique, CLAHE~\cite{clahe} égalise le contraste local, et la fusion d'Ancuti
+\emph{et al.}~\cite{fusion} combine plusieurs versions corrigées. Rapides et sans apprentissage, elles
+fournissent notre méthode de référence classique : gray world + CLAHE.
+
+\subsection{Amélioration profonde supervisée}
+Les réseaux convolutifs entraînés sur des paires donnent de bons résultats : Water-Net~\cite{uieb}
+a été entraîné sur les paires d'UIEB, UWCNN~\cite{uwcnn} sur des images synthétisées par un modèle
+physique, et Ucolor~\cite{ucolor} combine plusieurs espaces colorimétriques guidés par la
+transmission. WaterGAN~\cite{watergan} génère des images sous-marines synthétiques à partir d'images
+aériennes et de profondeur pour obtenir des paires. Toutes ces méthodes dépendent de paires
+synthétiques ou produites par d'autres méthodes, ce qui borne ce qu'elles peuvent apprendre.
+
+\subsection{Traduction d'images non appariée}
+Pix2pix~\cite{pix2pix} a introduit les GAN conditionnels avec un discriminateur PatchGAN pour la
+traduction appariée. CycleGAN~\cite{cyclegan} supprime le besoin de paires en entraînant deux
+générateurs inverses avec une perte de cohérence cyclique ; UNIT~\cite{unit} suppose un espace
+latent partagé et CUT~\cite{cut} remplace le cycle par un apprentissage contrastif par patchs. Pour
+les images sous-marines, UGAN~\cite{ugan} utilise un CycleGAN pour fabriquer des paires puis entraîne
+un modèle apparié avec une perte de différence de gradients, et FUnIE-GAN~\cite{funie} est un GAN
+conditionnel rapide entraîné sur données appariées et non appariées, qui améliore la détection et le
+suivi de plongeurs. Notre perte de contours diffère de celle d'UGAN : elle compare l'\emph{entrée} et
+la \emph{sortie} du générateur (aucune cible n'est nécessaire, l'apprentissage reste non apparié) et
+elle est normalisée pour ignorer le contraste global.
+
+\subsection{L'amélioration aide-t-elle la détection ?}
+Plusieurs études remettent en cause le lien entre qualité perçue et perception par la machine. Le
+benchmark RUIE~\cite{ruie} montre que l'amélioration n'aide pas systématiquement les tâches de haut
+niveau, et Wang \emph{et al.}~\cite{enhanceall} constatent que les images améliorées n'aident souvent
+pas, voire nuisent, aux détecteurs sous-marins. La détection de déchets marins par détecteurs
+profonds a été étudiée par Fulton \emph{et al.}~\cite{fulton}, et TrashCan~\cite{trashcan} fournit des
+annotations d'instances en 22 classes. Nous nous inscrivons dans cette lignée en mesurant l'utilité
+avec deux protocoles qui séparent le décalage de domaine introduit par la restauration de
+l'information qu'elle pourrait ajouter.
+
+\subsection{Évaluation et mémorisation}
+Les métriques avec référence (PSNR, SSIM~\cite{ssim}) exigent une image de référence ; UIQM~\cite{uiqm}
+et UCIQE~\cite{uciqe} sont des métriques sous-marines sans référence qui récompensent couleur et
+contraste, et qu'une sursaturation peut gonfler. Un modèle génératif peut aussi reproduire ses
+exemples d'entraînement ; des travaux récents ont montré que les modèles de diffusion mémorisent des
+images~\cite{carlini}. Nous contrôlons la mémorisation par recherche du plus proche voisin dans un
+espace de caractéristiques, avec un seuil de quasi-doublon fixé sur la validation.
+
+%=====================================================================
+\section{Solution proposée}
+
+\subsection{Vue d'ensemble}
+La figure~\ref{fig:pipeline} résume le système. À l'entraînement, le générateur $G_{AB}$ transforme
+une image brute $x\in A$ en image restaurée, $G_{BA}$ ramène une image propre $y\in B$ vers le domaine
+brut, et deux discriminateurs PatchGAN $D_B$ et $D_A$ jugent le réalisme dans chaque domaine. À
+l'inférence, seul $G_{AB}$ est conservé ; il restaure directement les images de test d'UIEB, et les
+images TrashCan via le transfert basse résolution, avant un détecteur YOLOv8n.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[node distance=0.55cm and 0.75cm, >=Stealth, font=\footnotesize,
+  img/.style={draw, rounded corners=2pt, minimum width=1.7cm, minimum height=0.85cm, align=center,
+              fill=white},
+  g/.style={draw=gen, fill=gen!15, rounded corners=2pt, minimum width=1.15cm, minimum height=0.85cm,
+            align=center, font=\footnotesize\bfseries},
+  d/.style={draw=dis, fill=dis!15, rounded corners=2pt, minimum width=1.4cm, minimum height=0.75cm,
+            align=center},
+  l/.style={text=lossc, font=\scriptsize\itshape, align=center}]
+\node[img] (xa) {brute $x$\\(train\_A, 325)};
+\node[g, right=of xa] (gab) {$G_{AB}$};
+\node[img, right=of gab] (fb) {restaurée\\$G_{AB}(x)$};
+\node[g, right=of fb] (gba) {$G_{BA}$};
+\node[img, right=of gba] (ra) {reconstruite\\$G_{BA}(G_{AB}(x))$};
+\node[d, below=0.65cm of fb] (db) {$D_B$ PatchGAN\\$14{\times}14$ notes};
+\node[img, left=0.6cm of db] (yb) {propre $y$\\(train\_B, 325)};
+\draw[->] (xa) -- (gab); \draw[->] (gab) -- (fb); \draw[->] (fb) -- (gba); \draw[->] (gba) -- (ra);
+\draw[->] (fb) -- (db); \draw[->] (yb) -- (db);
+\draw[->, dashed, lossc] (ra.north) to[bend right=14]
+   node[above, l]{$\mathcal{L}_{cyc}=\|G_{BA}(G_{AB}(x))-x\|_1$ ($\lambda=10$)} (xa.north);
+\draw[->, dashed, lossc] (xa.south) to[bend right=25]
+   node[below, l, pos=0.62]{$\mathcal{L}_{edge}$ : Sobel$(x)$ vs Sobel$(G_{AB}(x))$ (B, C)} (fb.south west);
+\node[l, right=0.15cm of db, anchor=west] {$\mathcal{L}_{adv}$ (LSGAN)\\$\mathcal{L}_{col}$ sur $G_{AB}(x)$ (C)\\
+  $\mathcal{L}_{id}=\|G_{AB}(y)-y\|_1$};
+\node[font=\scriptsize, text=gray, below=0.05cm of db, xshift=3.6cm] {chemin symétrique $B\to A\to B$ avec $D_A$ non dessiné};
+\node[img, right=1.5cm of ra] (tc) {image TrashCan\\$480{\times}270$};
+\node[img, below=0.35cm of tc] (small) {réduction\\côté court 128};
+\node[g, below=0.35cm of small] (gab2) {$G_{AB}$};
+\node[img, below=0.35cm of gab2] (delta) {$\Delta=G_{AB}(s)-s$\\agrandi (bicubique)};
+\node[img, below=0.35cm of delta] (out) {image $+\,\Delta$};
+\node[d, right=0.45cm of out] (yolo) {YOLOv8n\\boîtes de déchets};
+\draw[->] (tc) -- (small); \draw[->] (small) -- (gab2); \draw[->] (gab2) -- (delta);
+\draw[->] (delta) -- (out); \draw[->] (out) -- (yolo);
+\draw[->] (tc.east) -- ++(0.25,0) |- (out.east);
+\begin{scope}[on background layer]
+\node[draw=gray!50, dashed, rounded corners, fit=(xa)(ra)(db)(yb), inner sep=7pt,
+      label={[font=\footnotesize\bfseries]above:Entraînement (non apparié, depuis zéro)}] {};
+\node[draw=gray!50, dashed, rounded corners, fit=(tc)(out)(yolo), inner sep=5pt,
+      label={[font=\footnotesize\bfseries]above:Inférence sur TrashCan}] {};
+\end{scope}
+\end{tikzpicture}
+\caption{Chaîne proposée. À gauche : un sens de l'entraînement du CycleGAN ($A\to B\to A$) ; les
+flèches orange en pointillés sont les pertes. À droite : inférence sur les images TrashCan pleine
+résolution avec le transfert basse résolution, suivie du détecteur.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Architecture}
+\textbf{Générateurs.} $G_{AB}$ et $G_{BA}$ sont des générateurs ResNet~\cite{resnet,johnson}
+(tableau~\ref{tab:arch}) : une convolution $7\times7$, deux convolutions de sous-échantillonnage de pas
+2, six blocs résiduels, deux convolutions transposées et une convolution de sortie $7\times7$ suivie
+de $\tanh$. Le remplissage par réflexion évite les artefacts de bord et la normalisation
+d'instance~\cite{instancenorm} normalise chaque image séparément. Chaque générateur compte 7,84\,M
+paramètres.
+
+\textbf{Discriminateurs.} $D_A$ et $D_B$ sont des PatchGAN $70\times70$~\cite{pix2pix} : cinq
+convolutions $4\times4$ avec LeakyReLU (pente 0,2) et sans normalisation sur la première couche. Sur
+une entrée $128\times128$, ils produisent une carte $14\times14$ dont chaque note juge un patch de
+$70\times70$ pixels (2,76\,M paramètres). Tous les poids sont initialisés selon $\mathcal{N}(0 ; 0{,}02)$ :
+\textbf{aucun poids préentraîné} n'est utilisé dans le modèle génératif.
+
+\begin{table}[t]
+\centering
+\caption{Architecture couche par couche pour une entrée $128\times128$.}
+\label{tab:arch}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lll}
+\toprule
+Bloc & Opération & Sortie \\
+\midrule
+\multicolumn{3}{l}{\emph{Générateur $G$ (7,84\,M paramètres)}} \\
+c7s1-64 & ReflPad 3, Conv $7{\times}7$, IN, ReLU & $64\times128\times128$ \\
+d128 & Conv $3{\times}3$ pas 2, IN, ReLU & $128\times64\times64$ \\
+d256 & Conv $3{\times}3$ pas 2, IN, ReLU & $256\times32\times32$ \\
+R256 $\times6$ & $x + \mathrm{Conv\,IN\,ReLU\,Conv\,IN}(x)$ & $256\times32\times32$ \\
+u128 & ConvT $3{\times}3$ pas 2, IN, ReLU & $128\times64\times64$ \\
+u64 & ConvT $3{\times}3$ pas 2, IN, ReLU & $64\times128\times128$ \\
+c7s1-3 & ReflPad 3, Conv $7{\times}7$, $\tanh$ & $3\times128\times128$ \\
+\midrule
+\multicolumn{3}{l}{\emph{Discriminateur $D$ (2,76\,M paramètres)}} \\
+C64 & Conv $4{\times}4$ pas 2, LReLU & $64\times64\times64$ \\
+C128 & Conv $4{\times}4$ pas 2, IN, LReLU & $128\times32\times32$ \\
+C256 & Conv $4{\times}4$ pas 2, IN, LReLU & $256\times16\times16$ \\
+C512 & Conv $4{\times}4$ pas 1, IN, LReLU & $512\times15\times15$ \\
+sortie & Conv $4{\times}4$ pas 1 & $1\times14\times14$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fonction objectif}
+Les générateurs minimisent
+\begin{equation}
+\mathcal{L}_G = \mathcal{L}_{adv} + \lambda_{cyc}\mathcal{L}_{cyc} + \lambda_{id}\mathcal{L}_{id}
+ + \lambda_{edge}\mathcal{L}_{edge} + \lambda_{col}\mathcal{L}_{col}.
+\end{equation}
+$\mathcal{L}_{adv}$ est la perte GAN aux moindres carrés~\cite{lsgan},
+$\mathcal{L}_{adv}=(D_B(G_{AB}(x))-1)^2+(D_A(G_{BA}(y))-1)^2$, tandis que chaque discriminateur
+minimise $\frac12[(D(\text{réelle})-1)^2 + D(\text{fausse})^2]$.
+$\mathcal{L}_{cyc}=\|G_{BA}(G_{AB}(x))-x\|_1+\|G_{AB}(G_{BA}(y))-y\|_1$ et
+$\mathcal{L}_{id}=\|G_{AB}(y)-y\|_1+\|G_{BA}(x)-x\|_1$.
+
+\textbf{Constance des contours (B).} Soit $S(\cdot)$ la magnitude du gradient de Sobel de la luminance
+et $\bar S = S/\operatorname{moy}(S)$ sa normalisation par image. Alors
+\begin{equation}
+\mathcal{L}_{edge} = \|\bar S(x) - \bar S(G_{AB}(x))\|_1 + \|\bar S(y) - \bar S(G_{BA}(y))\|_1 .
+\end{equation}
+Grâce à la normalisation, multiplier tous les gradients par une constante (changement global de
+contraste) ne modifie pas la perte : seuls les contours qui bougent, apparaissent ou disparaissent
+sont pénalisés. La perte n'exige aucune image cible et préserve donc le caractère non apparié.
+
+\textbf{Régularisation colorimétrique (C).} Avec $\mu_c$ la moyenne du canal $c\in\{R,V,B\}$ de
+$G_{AB}(x)$ et $\bar\mu$ leur moyenne, $\mathcal{L}_{col}=\sum_c(\mu_c-\bar\mu)^2$, un a priori
+\emph{gray world} différentiable.
+
+Les trois modèles partagent exactement le même code, les mêmes données et le même budget ; ils ne
+diffèrent que par $(\lambda_{edge},\lambda_{col})$ : A $=(0,0)$, B $=(1,0)$, C $=(1 ; 0{,}5)$.
+
+\subsection{Méthode classique et transfert basse résolution}
+La méthode de référence applique une balance des blancs gray world puis CLAHE sur le canal L de
+l'espace Lab (limite 2, tuiles $8\times8$). Pour restaurer une image pleine résolution $I$ avec un
+générateur entraîné à 128~px, nous réduisons $I$ en $s$ (côté court 128), calculons
+$\Delta=G_{AB}(s)-s$, agrandissons $\Delta$ par interpolation bicubique et renvoyons $I+\Delta$. Le
+générateur travaille ainsi à son échelle d'entraînement, seule la correction colorimétrique basse
+fréquence est transférée et les détails natifs sont conservés (figure~\ref{fig:modes}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures_fr/trashcan_restore_modes.jpg}
+\caption{Générateur B sur des images TrashCan : appliqué directement en pleine résolution (artefacts
+de texture, surcorrection) et avec le transfert basse résolution retenu.}
+\label{fig:modes}
+\end{figure}
+
+%=====================================================================
+\section{Expérimentation}
+
+\subsection{Données et préparation}
+\textbf{UIEB}~\cite{uieb} contient 890 images sous-marines brutes et leurs références. Avant tout
+entraînement, nous le partitionnons \emph{par image} avec une graine fixe (42) et versionnons les
+listes de fichiers : 150 images de test, 90 de validation et 650 d'entraînement. Les 650 images
+d'entraînement sont coupées en deux moitiés disjointes ; nous ne gardons que l'image brute de la
+première (train\_A, 325) et que la référence de la seconde (train\_B, 325). Les références appariées
+servent uniquement à calculer PSNR et SSIM en validation et en test, jamais dans une perte. À
+l'entraînement, les images sont redimensionnées à 144~px puis recadrées aléatoirement à 128~px, avec
+retournement horizontal ; en évaluation, redimensionnement et recadrage central à 128~px.
+
+\textbf{TrashCan 1.0}~\cite{trashcan} (version \emph{instance}) compte 7\,212 images de vidéos de ROV
+de la JAMSTEC ($480\times270$ ou $480\times360$ pixels), annotées en 22 classes : 14 classes de
+déchets (\texttt{trash\_*}), des animaux, des plantes et le ROV. Le découpage officiel partage des
+images de 113 des 115 vidéos entre entraînement et validation : des trames consécutives quasi
+identiques se retrouvent des deux côtés. Nous re-partitionnons \emph{par vidéo} (graine 42) :
+5\,166 images d'entraînement, 911 de validation et 1\,135 de test, sans vidéo commune (vérifié par un
+test automatique). Chaque méthode de restauration produit une copie complète du jeu avec des
+annotations YOLO identiques. TrashCan ne sert jamais à entraîner le générateur. La
+figure~\ref{fig:data} montre des exemples de chaque partition.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures_fr/dataset_overview.jpg}
+\caption{Données. Lignes 1--2 : domaines d'entraînement d'UIEB tirés de scènes disjointes. Ligne 3 :
+paires de test (brute | référence), réservées à l'évaluation. Ligne 4 : images d'entraînement de
+TrashCan avec leurs annotations.}
+\label{fig:data}
+\end{figure}
+
+\subsection{Métriques et statistiques}
+PSNR et SSIM~\cite{ssim} sont calculés par rapport à la référence UIEB (métrique principale : PSNR) ;
+UIQM et UCIQE sont rapportés mais interprétés avec prudence. La détection utilise l'AP de type COCO à
+IoU~0,5 (mAP@50, interpolation 101 points), la mAP@50--95 et le rappel, sur toutes les classes et sur
+les seuls déchets. Le seuil de confiance du rappel est celui qui maximise le F1 \emph{sur la
+validation}. Tous les intervalles à 95~\% sont des intervalles bootstrap percentiles sur les images de
+test (2\,000 tirages) ; les écarts entre deux méthodes utilisent un bootstrap \emph{apparié} sur les
+mêmes images tirées. Nous ne concluons à une différence que si les intervalles ne se recouvrent pas
+(ou si l'intervalle apparié exclut 0).
+
+\subsection{Détecteur et protocoles}
+YOLOv8n~\cite{yolov8} part des poids COCO (autorisé pour le modèle applicatif) et est entraîné
+50 époques à 480~px, lots de 32, avec 3 graines par condition et des hyperparamètres identiques.
+\textbf{Protocole (i)} : le détecteur entraîné sur les images originales est gelé puis évalué sur le
+test original et sur les tests restaurés ; il mesure le décalage de domaine introduit par la
+restauration. \textbf{Protocole (ii)} : le détecteur est réentraîné sur l'entraînement restauré et
+évalué sur le test restauré ; il mesure si la restauration apporte une information utile.
+
+\subsection{Mise en œuvre et environnement}
+Le tableau~\ref{tab:env} décrit le matériel et les logiciels. L'entraînement utilise la précision
+mixte et des sauvegardes toutes les 30 minutes avec reprise, ce qui a servi : une mise en veille de
+l'ordinateur a interrompu un entraînement. Les expériences sont suivies avec MLflow. Le code suit la
+structure Cookiecutter Data Science, avec 44 tests unitaires et d'intégration, une intégration
+continue (GitHub Actions, ruff, SonarCloud), un service FastAPI (\texttt{POST /restore}) et une image
+Docker.
+
+\begin{table}[t]
+\centering
+\caption{Environnement d'exécution et calcul mesuré.}
+\label{tab:env}
+\small
+\begin{tabular}{ll}
+\toprule
+Machine & Ordinateur portable, Windows 11 Famille \\
+GPU & NVIDIA RTX 3070 Laptop, 8\,Go \\
+CPU / RAM & AMD Ryzen 7 5800H / 16\,Go \\
+Logiciels & Python 3.13, PyTorch 2.14 (CUDA 12.6), \\
+ & Ultralytics 8.4, OpenCV 5.1, MLflow 3.18 \\
+\midrule
+CycleGAN, par modèle & 22--28\,s/époque, 1,2--1,5\,h GPU \\
+CycleGAN, 7 modèles & $\approx$ 9,7\,h GPU (A, B, C + 4 ablations) \\
+YOLOv8n, par entraînement & 24--40\,min (50 époques) \\
+YOLOv8n, 15 entraînements & $\approx$ 7,7\,h GPU \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hyperparamètres et justification}
+Le tableau~\ref{tab:params} donne chaque réglage et la raison de son choix. Les valeurs ont été fixées
+\emph{avant} de regarder le test ; l'ablation est réalisée sur la validation uniquement.
+
+\begin{table*}[t]
+\centering
+\caption{Hyperparamètres et justification.}
+\label{tab:params}
+\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{>{\raggedright}p{3.3cm}>{\raggedright}p{2.6cm}>{\raggedright\arraybackslash}p{10.4cm}}
+\toprule
+Paramètre & Valeur & Justification \\
+\midrule
+Résolution & $128\times128$ & Imposée par la fiche ; un modèle tient en $\approx$1,3\,h GPU sur un GPU portable de 8\,Go. \\
+Profondeur du générateur & 6 blocs résiduels & Recommandé par CycleGAN~\cite{cyclegan} pour 128~px (9 blocs pour 256~px) ; le goulot à $32\times32$ garde un champ réceptif suffisant. \\
+Largeur de base (ngf, ndf) & 64 & Largeur standard de CycleGAN ; 7,84\,M / 2,76\,M paramètres tiennent en mémoire avec des lots de 4 et la précision mixte. \\
+Normalisation & InstanceNorm & Statistiques par image : indépendante de la taille du lot, standard en transfert de style et de couleur~\cite{instancenorm}. \\
+Discriminateur & PatchGAN $70\times70$ & Juge la texture et la couleur locales ; la cohérence globale est assurée par le cycle ; moins de paramètres qu'un critique d'image entière~\cite{pix2pix}. \\
+Perte adverse & LSGAN & Les gradients ne s'annulent pas quand le discriminateur est sûr de lui ; plus stable que le GAN à entropie croisée~\cite{lsgan}. \\
+$\lambda_{cyc}$ & 10 & Valeur par défaut de CycleGAN : assez forte pour conserver le contenu, assez faible pour permettre le changement de couleur. \\
+$\lambda_{id}$ & $0{,}5\,\lambda_{cyc}=5$ & Réglage de CycleGAN pour les tâches qui préservent la couleur ; évite les dérives de teinte gratuites sur les images déjà propres. \\
+$\lambda_{edge}$ (B, C) & 1 & Les cartes de Sobel normalisées ont une moyenne de 1 : le terme est du même ordre que $\mathcal{L}_{adv}$ ; validé ensuite par l'ablation (0,5 ; 1 ; 2). \\
+$\lambda_{col}$ (C) & 0,5 & La fiche demande une régularisation \emph{faible} : moitié du poids des contours, pour ne pas forcer les images vers le gris ; ablation 0,1 / 0,5 / 2. \\
+Optimiseur & Adam, lr $2\cdot10^{-4}$, $\beta_1=0{,}5$ & Standard pour les GAN (DCGAN, CycleGAN) : un moment réduit convient à un objectif adverse non stationnaire. \\
+Calendrier & 200 époques : 100 constantes + 100 en décroissance linéaire & Calendrier de CycleGAN ; le PSNR de validation plafonne après $\approx$70 époques, la décroissance stabilise la fin ($\approx$16\,k itérations). \\
+Taille de lot & 4 & Plus grande que le 1 d'origine pour occuper le GPU à 128~px ; InstanceNorm rend le résultat peu sensible à ce choix. \\
+Réserve d'images & 50 & Le discriminateur voit d'anciennes fausses images avec probabilité 0,5, ce qui réduit les oscillations~\cite{simgan,cyclegan}. \\
+Augmentation & redim. 144, recadrage 128, miroir & Même rapport 1,125 que CycleGAN (286/256) ; aucune perturbation de couleur, puisque c'est la couleur qui est apprise. \\
+Précision mixte & activée (pertes contours/couleur en fp32) & $\approx2\times$ plus rapide sur les tensor cores ; racines carrées de Sobel et normalisations gardées en fp32 pour la stabilité. \\
+Sauvegarde & toutes les 30\,min & La fiche demande au moins une sauvegarde par heure ; des interruptions de l'ordinateur ont eu lieu. \\
+Graine du générateur & 1 & Budget de calcul ; déclarée comme limite, comme le permet la fiche. \\
+\midrule
+Partitions & UIEB 325/325/90/150 ; TrashCan 75/10/15\,\% des vidéos & Taille du test suggérée par la fiche ; la partition par vidéo empêche les trames quasi identiques de part et d'autre. \\
+CLAHE & limite 2, tuiles $8\times8$, sur L & Réglage courant qui augmente le contraste local sans amplifier le bruit ; appliqué à la luminance seule, la couleur étant laissée à gray world. \\
+Taille du transfert & 128 (côté court) & Même échelle qu'à l'entraînement : le générateur voit les statistiques qu'il a apprises. \\
+\midrule
+Détecteur & YOLOv8n, init.\ COCO & Assez léger pour 15 entraînements sur le portable ; détecteur préentraîné autorisé par la fiche. \\
+Entrée du détecteur & 480\,px & Largeur native des images TrashCan : ni agrandissement ni réduction des petits déchets. \\
+Époques / lot & 50 / 32 & La mAP@50 de validation plafonne entre les époques 35 et 50 ; un lot de 32 tient dans 8\,Go. \\
+Graines & 3 par condition & Minimum exigé par la fiche ; moyenne $\pm$ écart-type rapportés. \\
+Seuil de confiance & meilleur F1 sur la validation & Jamais réglé sur le test. \\
+Bootstrap & 2\,000 tirages & Percentiles 2,5 / 97,5 stables pour un coût négligeable. \\
+Seuil de mémorisation & 99\textsuperscript{e} centile des similarités val$\to$train\_B & Fixé sur la validation, comme exigé ; une image de test au-dessus est un quasi-doublon. \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+%=====================================================================
+\section{Résultats}
+
+\subsection{Qualité de restauration sur UIEB}
+Le tableau~\ref{tab:rest} et la figure~\ref{fig:summary} donnent les résultats sur le test. Les trois
+CycleGAN améliorent le PSNR par rapport à l'image brute et à la méthode classique. B est le meilleur
+modèle : +2,58~dB sur l'image brute (intervalle apparié [1,89 ; 3,27]) et +4,26~dB sur gray world +
+CLAHE ([3,70 ; 4,81]). A change les couleurs mais abîme la structure : son SSIM (0,745) est inférieur
+à celui de l'image brute. La perte de contours corrige ce défaut : B gagne +0,042 de SSIM sur A
+(intervalle apparié [0,036 ; 0,048]) et +0,44~dB de PSNR ([0,24 ; 0,64]). B et C sont
+indiscernables (écart de PSNR +0,02 [$-$0,16 ; 0,21]). La méthode classique atteint un SSIM proche
+de B mais fait baisser le PSNR, car elle surcorrige la couleur. Les métriques sans référence classent
+tous les CycleGAN devant la méthode classique, mais ne départagent pas A, B et C. La
+figure~\ref{fig:ba} montre des sorties typiques.
+
+\begin{table}[t]
+\centering
+\caption{Test UIEB (150 images) : moyenne [IC bootstrap à 95~\%].}
+\label{tab:rest}
+\small
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Méthode & PSNR $\uparrow$ & SSIM $\uparrow$ & UIQM $\uparrow$ & UCIQE $\uparrow$ \\
+\midrule
+Image brute & 17,64 {\scriptsize[16,93 ; 18,34]} & 0,763 & 2,76 & 21,4 \\
+GW + CLAHE & 15,95 {\scriptsize[15,48 ; 16,43]} & \best{0,789} & 3,20 & 25,0 \\
+A (standard) & 19,78 {\scriptsize[19,33 ; 20,22]} & 0,745 & 3,24 & 27,7 \\
+B (+ contours) & \best{20,21} {\scriptsize[19,73 ; 20,68]} & 0,787 & 3,25 & \best{27,9} \\
+C (+ couleur) & 20,19 {\scriptsize[19,69 ; 20,68]} & 0,787 & \best{3,26} & \best{27,9} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\linewidth]{figures_fr/results_summary.png}
+\caption{Synthèse des résultats avec intervalles bootstrap à 95~\%. À gauche et au centre : test
+UIEB. À droite : mAP@50 sur le test TrashCan selon les deux protocoles (moyenne sur 3 graines) ; la
+ligne pointillée correspond au détecteur sur les images originales.}
+\label{fig:summary}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figures_fr/before_after_uieb.png}
+\caption{Avant/après sur des images de test UIEB tirées au hasard.}
+\label{fig:ba}
+\end{figure*}
+
+\subsection{Ablation}
+Quatre modèles supplémentaires font varier un seul poids à la fois (tableau~\ref{tab:abl}, validation).
+Le SSIM croît régulièrement avec $\lambda_{edge}$ (0,768 ; 0,784 ; 0,808), avec des intervalles
+disjoints entre 0,5 et 2 : c'est bien le terme de contours qui protège la structure. Faire varier
+$\lambda_{col}$ de 0,1 à 2 ne produit aucune tendance claire. B ayant été fixé avant l'ablation, nous
+avons gardé $\lambda_{edge}=1$ pour l'évaluation sur le test ; l'ablation suggère un poids plus fort
+pour la suite.
+
+\begin{table}[t]
+\centering
+\caption{Ablation sur la validation UIEB (90 images).}
+\label{tab:abl}
+\small
+\begin{tabular}{llcc}
+\toprule
+ & Réglage & PSNR & SSIM {\scriptsize[IC 95~\%]} \\
+\midrule
+\multirow{3}{*}{Contours} & $\lambda_{edge}=0{,}5$ & 19,99 & 0,768 {\scriptsize[0,755 ; 0,781]} \\
+ & $\lambda_{edge}=1$ (B) & 20,39 & 0,784 {\scriptsize[0,769 ; 0,799]} \\
+ & $\lambda_{edge}=2$ & 20,42 & \best{0,808} {\scriptsize[0,795 ; 0,820]} \\
+\midrule
+\multirow{3}{*}{Couleur} & $\lambda_{col}=0{,}1$ & 20,37 & 0,785 \\
+ & $\lambda_{col}=0{,}5$ (C) & 20,06 & 0,775 \\
+ & $\lambda_{col}=2$ & \best{20,44} & 0,783 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Utilité pour la détection de déchets}
+Le tableau~\ref{tab:det} donne les résultats sur le test TrashCan. Avec le \textbf{protocole (i)},
+toute restauration \emph{fait baisser} la mAP@50, de 0,161 à 0,083--0,121, avec des intervalles
+disjoints de celui des originales : le détecteur gelé a appris les objets sous leur apparence
+bleu-vert et souffre de la nouvelle distribution des couleurs. B et C dégradent nettement moins que A
+(0,118 et 0,121 contre 0,083, intervalles disjoints), ce qui confirme sur une tâche applicative le
+gain structurel mesuré sur UIEB. Avec le \textbf{protocole (ii)}, aucun CycleGAN ne dépasse les images
+originales ; C s'en approche le plus (0,147). La méthode classique obtient la valeur la plus haute
+(0,176), mais son intervalle [0,162 ; 0,194] recouvre celui des originales [0,147 ; 0,179] : nous ne
+concluons pas à un gain. Par classe, les catégories qui dépendent de la couleur souffrent le plus :
+en (i), \texttt{plant} passe de 0,17 à 0,01 avec B et \texttt{trash\_container} de 0,50 à 0,31. La
+figure~\ref{fig:det} montre des prédictions.
+
+\begin{table}[t]
+\centering
+\caption{Test TrashCan (1\,135 images), YOLOv8n, 3 graines : moyenne $\pm$ écart-type, [IC bootstrap
+moyen]. Déchets : les 14 classes \texttt{trash\_*}.}
+\label{tab:det}
+\small
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{llccc}
+\toprule
+ & Testé sur & mAP@50 & Rappel & Déchets \\
+\midrule
+\multirow{5}{*}{(i)} & Originales & \best{0,161}$\pm$0,032 {\scriptsize[0,147 ; 0,179]} & \best{0,171} & \best{0,076} \\
+ & GW + CLAHE & 0,105$\pm$0,008 {\scriptsize[0,093 ; 0,122]} & 0,103 & 0,022 \\
+ & A & 0,083$\pm$0,025 {\scriptsize[0,071 ; 0,100]} & 0,075 & 0,023 \\
+ & B & 0,118$\pm$0,036 {\scriptsize[0,104 ; 0,137]} & 0,096 & 0,045 \\
+ & C & 0,121$\pm$0,026 {\scriptsize[0,106 ; 0,140]} & 0,091 & 0,048 \\
+\midrule
+\multirow{4}{*}{(ii)} & GW + CLAHE & \best{0,176}$\pm$0,010 {\scriptsize[0,162 ; 0,194]} & \best{0,188} & \best{0,098} \\
+ & A & 0,125$\pm$0,019 {\scriptsize[0,109 ; 0,146]} & 0,124 & 0,048 \\
+ & B & 0,119$\pm$0,009 {\scriptsize[0,104 ; 0,141]} & 0,126 & 0,049 \\
+ & C & 0,147$\pm$0,041 {\scriptsize[0,133 ; 0,167]} & 0,153 & 0,072 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures_fr/trashcan_detections.jpg}
+\caption{Détections sur des images de test TrashCan (graine 0). Blanc : vérité terrain ; orange :
+déchets détectés ; bleu : autres objets détectés. De nombreux objets sont manqués dans toutes les
+conditions, ce qui est cohérent avec la faible mAP absolue sur ce jeu difficile à 22 classes.}
+\label{fig:det}
+\end{figure*}
+
+\subsection{Fuites et mémorisation}
+Pour chaque image de test, nous cherchons son plus proche voisin dans train\_B par similarité
+cosinus sur les caractéristiques d'AlexNet~\cite{alexnet} (conv5, moyenne et maximum, 512 dimensions).
+Le seuil de quasi-doublon est le 99\textsuperscript{e} centile des similarités validation $\to$
+train\_B (0,898). Le tableau~\ref{tab:memo} montre que les sorties des CycleGAN ne sont \emph{pas plus
+proches} de l'entraînement que les vraies références du test (0,7--1,3~\% contre 2,7~\% de
+quasi-doublons, maximum 0,94 contre 1,00) : le générateur ne recopie pas train\_B
+(figure~\ref{fig:nn}). Le 1,000 du témoin nous a conduits à comparer les pixels décodés : UIEB contient
+\textbf{sept paires identiques au pixel près} sous des noms différents (par ex. 701/786). Notre
+partition par nom en a placé une à cheval sur le test et train\_B, une sur la validation et train\_A, et
+une sur les deux domaines d'entraînement. Retirer l'image de test concernée change le PSNR moyen de
+moins de 0,05~dB.
+
+\begin{table}[t]
+\centering
+\caption{Plus proche voisin des 150 images de test dans train\_B (caractéristiques AlexNet).}
+\label{tab:memo}
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Requête & Sim. moy. & Sim. max. & Quasi-doublons \\
+\midrule
+Références du test (témoin) & 0,793 & 1,000 & 2,7~\% \\
+Images brutes du test & 0,793 & 0,951 & 2,0~\% \\
+GW + CLAHE & 0,780 & 0,925 & 0,7~\% \\
+A & 0,799 & 0,942 & 1,3~\% \\
+B & 0,801 & 0,939 & 1,3~\% \\
+C & 0,799 & 0,943 & 0,7~\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures_fr/nn_grid_B_top.jpg}
+\caption{Contrôle de mémorisation pour B. En haut : les 8 sorties du test les plus proches de
+l'entraînement ; en bas : leur plus proche voisin dans train\_B, avec la similarité cosinus. Les
+voisins partagent le type de scène, pas le contenu.}
+\label{fig:nn}
+\end{figure}
+
+%=====================================================================
+\section{Discussion}
+
+\textbf{Réussites et échecs.} La figure~\ref{fig:sf} montre les plus forts gains de B (scènes sombres
+à dominante verte gagnant jusqu'à 12~dB) et ses pires images. Les échecs se répartissent en trois
+groupes : scènes très sombres ou turbides, que le générateur éclaircit peu ; images dont la
+référence garde une ambiance bleue, où B applique la correction chaude moyenne apprise sur le domaine
+B et s'éloigne de la référence ; textures fines, où A, et dans une moindre mesure B, introduisent de
+légers motifs en damier typiques des convolutions transposées.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\linewidth]{figures_fr/uieb_success_failure.png}
+\caption{Test UIEB : les trois plus forts gains de PSNR de B par rapport à l'image brute (en haut) et
+les trois PSNR les plus bas de B (en bas). Le PSNR est indiqué sous chaque image.}
+\label{fig:sf}
+\end{figure*}
+
+\textbf{Pourquoi la qualité d'image ne se transfère pas à la détection.} UIEB contient surtout des
+scènes côtières peu profondes, ensoleillées et colorées ; TrashCan provient de ROV de grand fond
+éclairés par des projecteurs, avec du texte incrusté. Le générateur applique une correction apprise
+sur une autre distribution. Pour un détecteur gelé (protocole i), tout changement de la distribution
+d'entrée est un décalage de domaine supplémentaire, d'où la baisse ; la perte de contours limite les
+dégâts car la forme des objets est conservée. Pour un détecteur réentraîné (protocole ii), le
+décalage disparaît mais la restauration n'ajoute pas d'information : elle remappe les couleurs, une
+variation que les augmentations HSV et de contraste de YOLO lui apprennent déjà à ignorer, et un
+générateur à 128~px ne peut pas restaurer les détails. Cela rejoint les observations
+antérieures~\cite{ruie,enhanceall}. Un gain de PSNR sur UIEB n'est donc pas un gain d'utilité, et
+les métriques de qualité seules ne suffisent pas à valider une méthode d'amélioration.
+
+\textbf{Quel composant compte.} La perte de contours est la contribution utile : elle corrige la
+faiblesse structurelle du CycleGAN standard sur UIEB, son effet croît avec son poids, et c'est le seul
+changement qui réduit la baisse de détection en protocole (i). La perte de couleur est redondante : la
+perte d'identité et le discriminateur imposent déjà les statistiques de couleur du domaine B.
+
+\textbf{Limites.} Une seule graine par générateur (variance du générateur non mesurée) ; résolution
+de 128~px ; les références UIEB ne sont pas une vérité physique ; les paires dupliquées d'UIEB
+(traitées par déclaration et non par une nouvelle partition) ; scores de détection absolus faibles
+(mAP@50 $\approx$ 0,16) sur ce jeu difficile et déséquilibré avec un détecteur nano.
+
+%=====================================================================
+\section{Conclusion}
+Un CycleGAN entraîné depuis zéro sur des données UIEB réellement non appariées restaure les images
+sous-marines significativement mieux que gray world + CLAHE (+4,3~dB de PSNR), et une perte de
+constance des contours invariante à l'échelle est nécessaire pour éviter la dégradation de la
+structure. Cette amélioration ne se transfère pas à la détection de déchets sur TrashCan, à cause
+d'un fort décalage de domaine entre les images côtières d'entraînement et les vidéos de ROV de grand
+fond. Les travaux futurs devraient entraîner le domaine brut sur des vidéos de grand fond non
+annotées, à plus haute résolution et avec plusieurs graines de générateur, et dédupliquer UIEB sur le
+contenu des pixels avant de le partitionner.
+
+%=====================================================================
+\section*{Reproductibilité}
+Le dépôt contient les listes de partition figées, les configurations, les scripts d'entraînement et
+d'évaluation, une fiche de données, et le notebook \texttt{notebooks/AquaVision\_results.ipynb}, qui
+télécharge les poids publiés, régénère les jeux restaurés et recalcule chaque tableau de cet article.
+Les données sources ne sont pas redistribuées (UIEB : usage académique uniquement).
+
+\section*{Contributions des membres}
+\textbf{M. Amalik} (données et protocole) : acquisition des jeux, partitions figées, domaines A/B
+disjoints, partition de TrashCan par vidéo, tests de fuite, fiche de données.
+\textbf{S. H. Kabre} (modèle génératif) : implémentation du CycleGAN, pertes de contours et de
+couleur, boucle d'entraînement (précision mixte, sauvegardes, reprise), entraînement de A, B, C et de
+l'ablation.
+\textbf{S. Saddoun} (évaluation) : métriques d'image et bootstrap, méthode classique, restauration de
+TrashCan, protocoles de détection sur 3 graines, contrôle de mémorisation.
+\textbf{H. Atmani} (industrialisation et rapport) : structure du dépôt, tests, CI et SonarCloud,
+MLflow, API, Docker, coordination de l'article. L'analyse et la relecture ont été menées ensemble.
+
+\section*{Code existant et assistance par IA}
+La conception du CycleGAN suit \url{https://github.com/junyanz/pytorch-CycleGAN-and-pix2pix}, autorisé
+par la fiche. Le squelette du dépôt, les modules et les tests ont été rédigés avec l'assistant IA
+Claude Code (Anthropic), puis relus et validés par le groupe, comme déclaré dans le README.
+
+\begin{thebibliography}{99}
+\bibitem{cyclegan} J.-Y. Zhu, T. Park, P. Isola, and A. A. Efros, ``Unpaired image-to-image
+translation using cycle-consistent adversarial networks,'' in \emph{Proc. ICCV}, 2017.
+\bibitem{uieb} C. Li, C. Guo, W. Ren, R. Cong, J. Hou, S. Kwong, and D. Tao, ``An underwater image
+enhancement benchmark dataset and beyond,'' \emph{IEEE Trans. Image Process.}, vol. 29, 2020.
+\bibitem{trashcan} J. Hong, M. Fulton, and J. Sattar, ``TrashCan: A semantically-segmented dataset
+towards visual detection of marine debris,'' arXiv:2007.08097, 2020.
+\bibitem{dcp} K. He, J. Sun, and X. Tang, ``Single image haze removal using dark channel prior,''
+in \emph{Proc. CVPR}, 2009.
+\bibitem{udcp} P. Drews Jr., E. do Nascimento, F. Moraes, S. Botelho, and M. Campos, ``Transmission
+estimation in underwater single images,'' in \emph{Proc. ICCV Workshops}, 2013.
+\bibitem{seathru} D. Akkaynak and T. Treibitz, ``Sea-thru: A method for removing water from underwater
+images,'' in \emph{Proc. CVPR}, 2019.
+\bibitem{grayworld} G. Buchsbaum, ``A spatial processor model for object colour perception,''
+\emph{J. Franklin Inst.}, vol. 310, no. 1, 1980.
+\bibitem{clahe} K. Zuiderveld, ``Contrast limited adaptive histogram equalization,'' in
+\emph{Graphics Gems IV}, 1994.
+\bibitem{fusion} C. Ancuti, C. O. Ancuti, T. Haber, and P. Bekaert, ``Enhancing underwater images and
+videos by fusion,'' in \emph{Proc. CVPR}, 2012.
+\bibitem{uwcnn} C. Li, S. Anwar, and F. Porikli, ``Underwater scene prior inspired deep underwater
+image and video enhancement,'' \emph{Pattern Recognit.}, vol. 98, 2020.
+\bibitem{ucolor} C. Li, S. Anwar, J. Hou, R. Cong, C. Guo, and W. Ren, ``Underwater image enhancement
+via medium transmission-guided multi-color space embedding,'' \emph{IEEE Trans. Image Process.},
+vol. 30, 2021.
+\bibitem{watergan} J. Li, K. A. Skinner, R. M. Eustice, and M. Johnson-Roberson, ``WaterGAN:
+Unsupervised generative network to enable real-time color correction of monocular underwater
+images,'' \emph{IEEE Robot. Autom. Lett.}, vol. 3, no. 1, 2018.
+\bibitem{pix2pix} P. Isola, J.-Y. Zhu, T. Zhou, and A. A. Efros, ``Image-to-image translation with
+conditional adversarial networks,'' in \emph{Proc. CVPR}, 2017.
+\bibitem{unit} M.-Y. Liu, T. Breuel, and J. Kautz, ``Unsupervised image-to-image translation
+networks,'' in \emph{Proc. NeurIPS}, 2017.
+\bibitem{cut} T. Park, A. A. Efros, R. Zhang, and J.-Y. Zhu, ``Contrastive learning for unpaired
+image-to-image translation,'' in \emph{Proc. ECCV}, 2020.
+\bibitem{ugan} C. Fabbri, M. J. Islam, and J. Sattar, ``Enhancing underwater imagery using generative
+adversarial networks,'' in \emph{Proc. ICRA}, 2018.
+\bibitem{funie} M. J. Islam, Y. Xia, and J. Sattar, ``Fast underwater image enhancement for improved
+visual perception,'' \emph{IEEE Robot. Autom. Lett.}, vol. 5, no. 2, 2020.
+\bibitem{ruie} R. Liu, X. Fan, M. Zhu, M. Hou, and Z. Luo, ``Real-world underwater enhancement:
+Challenges, benchmarks, and solutions under natural light,'' \emph{IEEE Trans. Circuits Syst. Video
+Technol.}, vol. 30, no. 12, 2020.
+\bibitem{enhanceall} Y. Wang, J. Guo, W. He, H. Gao, H. Yue, Z. Zhang, and C. Li, ``Is underwater
+image enhancement all object detectors need?'' \emph{IEEE J. Ocean. Eng.}, 2024.
+\bibitem{fulton} M. Fulton, J. Hong, M. J. Islam, and J. Sattar, ``Robotic detection of marine litter
+using deep visual detection models,'' in \emph{Proc. ICRA}, 2019.
+\bibitem{ssim} Z. Wang, A. C. Bovik, H. R. Sheikh, and E. P. Simoncelli, ``Image quality assessment:
+From error visibility to structural similarity,'' \emph{IEEE Trans. Image Process.}, vol. 13, no. 4,
+2004.
+\bibitem{uiqm} K. Panetta, C. Gao, and S. Agaian, ``Human-visual-system-inspired underwater image
+quality measures,'' \emph{IEEE J. Ocean. Eng.}, vol. 41, no. 3, 2016.
+\bibitem{uciqe} M. Yang and A. Sowmya, ``An underwater color image quality evaluation metric,''
+\emph{IEEE Trans. Image Process.}, vol. 24, no. 12, 2015.
+\bibitem{carlini} N. Carlini \emph{et al.}, ``Extracting training data from diffusion models,'' in
+\emph{Proc. USENIX Security}, 2023.
+\bibitem{resnet} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual learning for image recognition,''
+in \emph{Proc. CVPR}, 2016.
+\bibitem{johnson} J. Johnson, A. Alahi, and L. Fei-Fei, ``Perceptual losses for real-time style transfer
+and super-resolution,'' in \emph{Proc. ECCV}, 2016.
+\bibitem{instancenorm} D. Ulyanov, A. Vedaldi, and V. Lempitsky, ``Instance normalization: The missing
+ingredient for fast stylization,'' arXiv:1607.08022, 2016.
+\bibitem{lsgan} X. Mao, Q. Li, H. Xie, R. Y. K. Lau, Z. Wang, and S. P. Smolley, ``Least squares
+generative adversarial networks,'' in \emph{Proc. ICCV}, 2017.
+\bibitem{simgan} A. Shrivastava, T. Pfister, O. Tuzel, J. Susskind, W. Wang, and R. Webb, ``Learning
+from simulated and unsupervised images through adversarial training,'' in \emph{Proc. CVPR}, 2017.
+\bibitem{alexnet} A. Krizhevsky, I. Sutskever, and G. E. Hinton, ``ImageNet classification with deep
+convolutional neural networks,'' in \emph{Proc. NeurIPS}, 2012.
+\bibitem{yolov8} G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,''
+\url{https://github.com/ultralytics/ultralytics}, 2023.
+\end{thebibliography}
+
+\end{document}

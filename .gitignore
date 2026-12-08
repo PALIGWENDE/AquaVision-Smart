@@ -35,3 +35,7 @@ context/
 reports/restoration/images/
 yolov8n.pt
 *.cache
+
+# Jeu généré (dérivé d UIEB/TrashCan : redistribution interdite), poids de la release
+data/generated/
+models/release/
